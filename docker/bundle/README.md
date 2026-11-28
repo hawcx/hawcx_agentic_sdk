@@ -1,5 +1,9 @@
 # HAAP Local Evaluation Bundle
 
+> **WARNING — Local Evaluation Only (Not for Production):**
+> `docker/bundle/` is a single-host Docker Compose evaluation sandbox (`same-UID`, no TLS termination, throwaway keys) and is **not** a security boundary. It intentionally defaults `HAAP_PRODUCTION_MODE=false` so evaluators and `smoke-test.sh` can boot CAA + RSV locally without mTLS certificates or HSM-backed keys.
+> For **production** agent-pod deployments — where `HAAP_PRODUCTION_MODE: "true"` and disjoint `credUid` / `llmUid` kernel principals are enforced fail-closed (validated in CI by `deploy/agent-pod/ci/validate_manifest.py`) — use the Kubernetes Helm chart in [`deploy/agent-pod/`](../../deploy/agent-pod/README.md) ([`deploy/agent-pod/values.yaml`](../../deploy/agent-pod/values.yaml)). Neither `Dockerfile.fast` (the published `ghcr.io/hawcx/hx-agent-sdk` image) nor `Dockerfile` sets `HAAP_PRODUCTION_MODE=false`.
+
 A Docker Compose bundle that spins up a complete HAAP customer-side stack for
 local evaluation:
 
@@ -48,14 +52,20 @@ Hawcx representative for evaluation credentials.
 
 ## What this bundle does NOT cover
 
-- **Production deployment** — evaluation only. Production uses Kubernetes Helm
-  charts (future work). No TLS termination, no HA, no horizontal scaling.
+- **Production deployment** — evaluation only (`HAAP_PRODUCTION_MODE=false`).
+  Production agent pods use the Kubernetes Helm chart in
+  [deploy/agent-pod/README.md](../../deploy/agent-pod/README.md)
+  ([deploy/agent-pod/values.yaml](../../deploy/agent-pod/values.yaml) enforces
+  `HAAP_PRODUCTION_MODE: "true"`). No TLS termination, no HA, no horizontal
+  scaling in this evaluation Compose bundle.
 - **AS (Authorization Server)** — the bundle points to Hawcx's AS by default
   (`HAAP_AS_URL`). Customers running their own AS configure this env var.
-- **Agent runtime** — customers run their own agents. The Python SDK for
-  CrewAI integration ships separately (deferred to v0.2).
-- **mTLS certificates** — the bundle runs in non-production mode. Production
-  needs `HAAP_CAA_MTLS_CERT`, `HAAP_CAA_MTLS_KEY`, and pinned server certs.
+- **Agent runtime** — customers run their own agents. For Python CrewAI
+  integration, see [python-crewai/README.md](../../python-crewai/README.md).
+- **mTLS certificates** — the bundle runs in non-production evaluation mode
+  (`HAAP_PRODUCTION_MODE=false`). Production deployments (`HAAP_PRODUCTION_MODE: "true"`
+  in `deploy/agent-pod/values.yaml`) require `HAAP_CAA_MTLS_CERT`,
+  `HAAP_CAA_MTLS_KEY`, and pinned server certs.
 
 ## Architecture details
 
@@ -137,7 +147,8 @@ orchestrator's startup validator (Phase 2y). Set `HAWCX_ORG_ID` in `.env`.
 
 ## See also
 
-- [HAAP SDK documentation](https://github.com/hawcx/hx_agentic_sdk/blob/main/README.md)
+- [HAAP SDK documentation](https://github.com/hawcx/hawcx_agentic_sdk/blob/main/README.md)
 - [CAA documentation](https://github.com/hawcx/hx_agent_client_admin_service/blob/main/README.md)
-- Production deployment guide — TBD with v0.2
-- Python SDK for CrewAI — TBD with v0.2
+- [Production Agent-Pod Helm Chart](../../deploy/agent-pod/README.md) and [Default Production Values](../../deploy/agent-pod/values.yaml)
+- [Customer Deployment Guide](../../docs/DEPLOYMENT.md)
+- [Python SDK for CrewAI](../../python-crewai/README.md)

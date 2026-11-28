@@ -19,7 +19,17 @@
 #   # and HAAP_SEALER_PASSPHRASE before the services can actually function.
 #   docker compose up
 #
-# For production deployments, see [link to production-deployment docs] (TBD v0.2).
+# WARNING — LOCAL EVALUATION ONLY (NOT FOR PRODUCTION / NOT A SECURITY BOUNDARY):
+#   This Compose stack runs CAA + RSV + Redis on a single local bridge network
+#   with HAAP_PRODUCTION_MODE=${HAAP_PRODUCTION_MODE:-false} so local evaluators
+#   and smoke-test.sh can exercise the cascade without mTLS certificates,
+#   HSM-backed IK_c, or per-principal kernel UID isolation (Issue #75).
+#   NEVER deploy docker/bundle/ in production. Production agent pods use the
+#   Kubernetes Helm chart in ../../deploy/agent-pod/ (deploy/agent-pod/values.yaml
+#   enforces HAAP_PRODUCTION_MODE: "true" with disjoint credUid/llmUid principals,
+#   verified in CI by deploy/agent-pod/ci/validate_manifest.py; see also
+#   ../../deploy/agent-pod/README.md and ../../docs/DEPLOYMENT.md). Neither
+#   Dockerfile.fast nor Dockerfile sets HAAP_PRODUCTION_MODE=false.
 
 name: hawcx-haap-eval
 
@@ -35,6 +45,7 @@ services:
       - HAAP_ADMIN_AUTH_IPC_PATH=/var/run/hawcx/admin-control.sock
       - HAAP_ADMIN_AUTH_SESSION_TTL=${HAAP_ADMIN_AUTH_SESSION_TTL:-3600}
       - HAAP_CAA_STATE_DIR=/var/lib/haap/caa
+      # Local-eval default only (#75); production K8s enforces HAAP_PRODUCTION_MODE: "true" in deploy/agent-pod/values.yaml.
       - HAAP_PRODUCTION_MODE=${HAAP_PRODUCTION_MODE:-false}
       - RUST_LOG=${LOG_LEVEL:-info}
     volumes:
@@ -62,6 +73,7 @@ services:
       - HAAP_AS_URL=${HAAP_AS_URL:-https://agent-auth.hawcx.com}
       - HAAP_BOOTSTRAP_OTRC=${HAAP_BOOTSTRAP_OTRC:-}
       - HAAP_CAA_K_ADMIN_SESSION_HEX=${HAAP_CAA_K_ADMIN_SESSION_HEX:-}
+      # Local-eval default only (#75); production K8s enforces HAAP_PRODUCTION_MODE: "true" in deploy/agent-pod/values.yaml.
       - HAAP_PRODUCTION_MODE=${HAAP_PRODUCTION_MODE:-false}
       - RUST_LOG=${LOG_LEVEL:-info}
     ports:
