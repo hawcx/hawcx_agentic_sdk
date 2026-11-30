@@ -227,6 +227,8 @@ class Caller:
         tool: McpTool,
         principal: str,
         arguments: dict[str, Any] | None = None,
+        *,
+        call_id: str | None = None,
     ) -> dict[str, Any]:
         """Exactly the kwargs :meth:`call` hands to :meth:`HawcxAgent.invoke`.
 
@@ -236,6 +238,21 @@ class Caller:
         result to :class:`~hawcx_haap.ipc.ToolCallRequest` (moving ``body`` to
         ``plaintext_request_body``) to see the serialization too.
         """
+        from hawcx_haap.a2a import (
+            A2A_CALL_ID_HEADER,
+            current_a2a_call_id,
+            validate_a2a_call_id,
+        )
+
+        resolved_call_id = (
+            validate_a2a_call_id(call_id)
+            if call_id is not None
+            else current_a2a_call_id()
+        )
+        headers: dict[str, str] = {"Accept": "application/json, text/event-stream"}
+        if resolved_call_id is not None:
+            headers[A2A_CALL_ID_HEADER] = resolved_call_id
+
         envelope = self.envelope(tool, arguments)
         return {
             "target_rs_url": tool.url,
@@ -243,7 +260,7 @@ class Caller:
             # Streamable HTTP: the server may answer with a JSON body or an SSE
             # stream, and the spec requires the client to declare it takes both.
             # Saying so is what makes the SSE branch below reachable.
-            "headers": {"Accept": "application/json, text/event-stream"},
+            "headers": headers,
             "tool": tool.tool_id,
             # #370: the kebab MCP route, mirrored beside `tool` so the
             # Assembler can rebuild `params.name` on the `mcp_meta` flight
@@ -267,9 +284,11 @@ class Caller:
         tool: McpTool,
         principal: str,
         arguments: dict[str, Any] | None = None,
+        *,
+        call_id: str | None = None,
     ) -> Decision:
         """Route one tool call through HAAP and classify the answer."""
-        kwargs = self.invoke_kwargs(tool, principal, arguments)
+        kwargs = self.invoke_kwargs(tool, principal, arguments, call_id=call_id)
         try:
             resp = self.agent.invoke(**kwargs)
         except RequestRejected as exc:

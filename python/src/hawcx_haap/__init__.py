@@ -58,6 +58,25 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _dist_version
 
 from hawcx_haap._binary import get_binary_path
+from hawcx_haap.a2a import (
+    A2A_CALL_ID_HEADER,
+    A2A_DOOR_PATH_PREFIX,
+    A2A_EXTENSIONS_HEADER,
+    A2A_MAX_REQUEST_BODY_BYTES,
+    A2A_PARENT_CALL_RECORD_HEADER,
+    A2A_PERMITTED_METHODS,
+    A2A_PROVIDER,
+    HAAP_A2A_CALL_RECORD_EXTENSION_URI,
+    A2ACaller,
+    a2a_call_context,
+    build_callee_agent_card,
+    current_a2a_call_id,
+    extract_a2a_call_id,
+    resolve_a2a_door_url,
+    validate_a2a_call_id,
+    validate_callee_class,
+    validate_trust_zone_origin,
+)
 from hawcx_haap.agent import HawcxAgent
 from hawcx_haap.auth_ipc import (
     AuthenticatorClient,
@@ -65,6 +84,9 @@ from hawcx_haap.auth_ipc import (
     EnrollmentResult,
 )
 from hawcx_haap.errors import (
+    A2ACallRecordError,
+    A2AError,
+    A2AMethodNotPermittedError,
     HandshakeError,
     HawcxError,
     IpcError,
@@ -114,6 +136,27 @@ __all__ = [
     "close_agent",
     "env_principal_allowlist",
     "HAWCX_REJECT_CODES",
+    # Agent-to-Agent (hawcx_haap.a2a)
+    "HAAP_A2A_CALL_RECORD_EXTENSION_URI",
+    "A2A_EXTENSIONS_HEADER",
+    "A2A_CALL_ID_HEADER",
+    "A2A_PARENT_CALL_RECORD_HEADER",
+    "A2A_DOOR_PATH_PREFIX",
+    "A2A_MAX_REQUEST_BODY_BYTES",
+    "A2A_PERMITTED_METHODS",
+    "A2A_PROVIDER",
+    "A2ACaller",
+    "A2AError",
+    "A2ACallRecordError",
+    "A2AMethodNotPermittedError",
+    "a2a_call_context",
+    "build_callee_agent_card",
+    "current_a2a_call_id",
+    "extract_a2a_call_id",
+    "resolve_a2a_door_url",
+    "validate_a2a_call_id",
+    "validate_callee_class",
+    "validate_trust_zone_origin",
     # Scaffolded config (`hawcx init`)
     "FILL_ME",
     "require_filled",

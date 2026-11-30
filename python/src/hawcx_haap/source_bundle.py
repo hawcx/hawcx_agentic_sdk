@@ -33,6 +33,7 @@ PYTHON_VERSION = "3.10"  # minimum syntax/runtime version, not builder-host vers
 SDK_FILES = (
     "__init__.py",
     "_binary.py",
+    "a2a.py",
     "agent.py",
     "auth_ipc.py",
     "egress.py",
