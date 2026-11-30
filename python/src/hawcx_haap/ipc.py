@@ -42,7 +42,13 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from hawcx_haap.errors import HandshakeError, HawcxError, IpcError, RequestRejected
+from hawcx_haap.errors import (
+    A2ACallRecordError,
+    HandshakeError,
+    HawcxError,
+    IpcError,
+    RequestRejected,
+)
 
 
 def _validate_ipc_timeout(timeout_secs: float | None, name: str = "timeout_secs") -> float | None:
@@ -184,12 +190,23 @@ def _validate_provider(provider: str | None) -> str | None:
     return provider
 
 
+def _validate_call_id_header_value(raw_val: str) -> None:
+    if len(raw_val) != 32 or not all(
+        ("0" <= ch <= "9") or ("a" <= ch <= "f") for ch in raw_val
+    ):
+        raise A2ACallRecordError(
+            "0x0051",
+            "0x0051 CallRecordNotFound: X-Hawcx-Call-Id must be 32 lowercase ASCII hex characters",
+        )
+
+
 def _validate_headers_i2(headers: dict[str, str] | None) -> dict[str, str]:
     if headers is None:
         return {}
     if not isinstance(headers, dict):
         raise TypeError(f"headers must be dict[str, str] or None; got {type(headers).__name__}")
     parent_record_count = 0
+    call_id_count = 0
     out: dict[str, str] = {}
     for k, v in headers.items():
         if not isinstance(k, str) or not isinstance(v, str):
@@ -210,12 +227,26 @@ def _validate_headers_i2(headers: dict[str, str] | None) -> dict[str, str]:
             raise ValueError(
                 "header names and values must be valid HTTP header strings without CR, LF, or NUL"
             )
-        if _normalize_wire_key(k) == "x-hawcx-parent-call-record":
+        norm_k = _normalize_wire_key(k)
+        if norm_k == "x-hawcx-parent-call-record":
             parent_record_count += 1
+        elif norm_k == "x-hawcx-call-id":
+            call_id_count += 1
+            if not k.isascii():
+                raise A2ACallRecordError(
+                    "0x0051",
+                    "0x0051 CallRecordNotFound: non-ASCII X-Hawcx-Call-Id header name is forbidden",
+                )
+            _validate_call_id_header_value(v)
         out[k] = v
     if parent_record_count > 1:
         raise HawcxError(
             "E_AUTHORITY_CLAIM (0x0058): duplicate X-Hawcx-Parent-Call-Record header is forbidden"
+        )
+    if call_id_count > 1:
+        raise A2ACallRecordError(
+            "0x0051",
+            "0x0051 CallRecordNotFound: duplicate X-Hawcx-Call-Id header is forbidden",
         )
     return out
 

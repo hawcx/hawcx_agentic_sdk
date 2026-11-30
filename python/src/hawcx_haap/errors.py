@@ -40,6 +40,32 @@ class RequestRejected(HawcxError):
         self.reason = reason
 
 
+# ── Agent-to-Agent (CS v7.20.0 §51 / ADR-0115) ─────────────────────────────
+
+
+class A2AError(HawcxError):
+    """Base class for HAAP §51 Agent-to-Agent (A2A) caller and callee errors."""
+
+    def __init__(self, reason_code: str, message: str) -> None:
+        super().__init__(message)
+        self.reason_code = reason_code
+
+
+class A2ACallRecordError(A2AError, ValueError):
+    """Invalid/forged A2A call-record metadata (`0x0051`/`0x0058`) or missing chain (`0x0054`)."""
+
+
+class A2AMethodNotPermittedError(A2AError, ValueError):
+    """A2A method outside the §51.2 four-method allowlist (`0x004F A2AMethodNotPermitted`)."""
+
+    def __init__(self, method: object) -> None:
+        super().__init__(
+            "0x004F",
+            f"0x004F A2AMethodNotPermitted: method {method!r} is not permitted on the A2A door",
+        )
+        self.method = method
+
+
 # ── Egress broker (ADR-0048) ───────────────────────────────────────────────
 # Distinguishable exceptions for the SOCKS5-over-UDS egress transport. A SOCKS5
 # reply code the caller cannot tell apart is an hour lost, so each failure mode
