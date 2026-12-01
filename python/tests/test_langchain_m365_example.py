@@ -148,9 +148,9 @@ def test_unimplemented_ids_are_derived_not_hand_maintained():
 def test_mcp_tools_carry_both_identifiers_and_the_routing_tuple():
     """The whole point: one object holding the scope AND the route.
 
-    `tool_id` is what the Assembler mints against; `name` is what `params.name`
-    carries and the RSV routes on. A tool built with only one of them cannot
-    both be authorized and be delivered.
+    `name` is what `params.name` carries, what the RSV routes on, and (since SDK
+    0.1.19) the `tool` sealed into the token; `tool_id` is the console id the
+    organization authors policy and approval in, kept as the caller's label.
     """
     module = _load_example()
     tools = module.m365_tools(endpoint="https://gw.example/mcp")
@@ -215,9 +215,11 @@ def test_the_built_request_carries_a_json_rpc_body_naming_the_mcp_tool():
         tool, "employee@hawcx.com", {"group_id": "g-1", "user_id": "u-1"}
     )
 
-    # The dotted id goes on `tool=` (the TBAC scope)...
-    assert kwargs["tool"] == "o365.groups.members_write"
-    # ...and the kebab name goes in the JSON-RPC body (the route).
+    # The wire name is the sealed `tool=` (ADR-0103 D-103-7, ADR-0106 D-106-9):
+    # the console id `o365.groups.members_write` is never sealed for an MCP call.
+    assert kwargs["tool"] == "add-group-member"
+    assert kwargs["mcp_tool_name"] == "add-group-member"
+    # ...and the same name goes in the JSON-RPC body (the route).
     body = json.loads(kwargs["body"])
     assert body["method"] == "tools/call"
     assert body["params"]["name"] == "add-group-member"

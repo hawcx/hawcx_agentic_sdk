@@ -130,9 +130,9 @@ agent — decides whether the answer was an allow or a deny.
 from hawcx_haap import Caller, McpTool, close_agent, get_agent
 
 MAILBOX = McpTool(
-    tool_id="mail.read",                             # the scope policy is written against
+    tool_id="mail.read",                             # your label; reported in Decision.tool
     url="https://mcp.example.com/servers/mail",
-    name="list_messages",                            # the downstream MCP tool name
+    name="list_messages",                            # MCP wire name: params.name AND the sealed tool
     actions=("read",),
     resource="mailbox",
     arguments={"top": 5},
@@ -146,8 +146,13 @@ finally:
     close_agent()
 ```
 
+The token's sealed `tool` is `name`, the same string as `params.name`: the RSV
+forwards an MCP `tools/call` only if they are equal (ADR-0103 D-103-7) and
+refuses `0x002B mismatch:tool` otherwise. `tool_id` never reaches the wire
+(ADR-0106 D-106-9; until 0.1.19 it was sealed as `tool`, which the RSV refused).
+
 `Decision` is `(tool, principal, allowed, reason, reason_code, http_status,
-body, request_id)`. A refusal is an outcome, not an exception — nothing here
+body, request_id)`; its `tool` is your `tool_id`. A refusal is an outcome, not an exception — nothing here
 needs a `try` around it.
 
 **Why classification is in the SDK.** A HAAP denial arrives in three shapes and

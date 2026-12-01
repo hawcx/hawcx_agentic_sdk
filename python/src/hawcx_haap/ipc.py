@@ -378,9 +378,12 @@ class ToolCallRequest:
     http_method: str
     headers: dict[str, str] = field(default_factory=dict)
     tool: str = ""
-    # #370: the downstream MCP tool name (kebab route) that becomes the
-    # JSON-RPC `params.name` on the `mcp_meta` flight. Distinct from
-    # `tool`, which is the dotted TBAC id used for policy/scope matching.
+    # #370: the downstream MCP tool name that becomes the JSON-RPC
+    # `params.name` on the `mcp_meta` flight. For an MCP `tools/call` it
+    # MUST equal `tool`: the Assembler seals `tool` into the token and the
+    # RSV forwards only if that sealed tool equals `params.name` (ADR-0103
+    # D-103-7), refusing `0x002B mismatch:tool` otherwise. A console tool id
+    # is never `tool` on an MCP call (ADR-0106 D-106-9 item 1).
     # `None` leaves the wire unchanged (Assembler falls back to `tool`).
     mcp_tool_name: str | None = None
     action: list[str] = field(default_factory=list)

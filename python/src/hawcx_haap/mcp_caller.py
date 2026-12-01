@@ -158,11 +158,24 @@ class Decision:
 class McpTool:
     """One MCP tool a caller may invoke, as the HAAP boundary sees it.
 
-    ``tool_id``, ``actions`` and ``resource`` become the requested scope the
-    Assembler mints a token for — they are what policy is written against, so
-    they belong in deployment config rather than in code. ``name`` is the
-    downstream MCP tool name that goes into the JSON-RPC body, and it is the
-    field most likely to change when a real ``tools/list`` is finally captured.
+    ``name`` is the MCP wire name: the value sent as the JSON-RPC
+    ``params.name`` AND the ``tool`` the Assembler seals into the token. The
+    two are the same string by construction, because the RSV forwards an MCP
+    ``tools/call`` only if the token's sealed ``tool`` equals ``params.name``
+    (ADR-0103 D-103-7, §45.7.2; enforced by default since authorizer #363) and
+    refuses anything else with ``0x002B mismatch:tool``. ADR-0106 D-106-9
+    item 1: a console tool id is never sealed into the token of an MCP call.
+
+    ``actions`` and ``resource`` complete the requested ``{tool, action,
+    resource}`` tuple the Assembler mints against.
+
+    ``tool_id`` is the caller's own label for the tool — typically the console
+    tool id (``o365.groups.read``) the organization authors policy and CIBA
+    approval in. It is NEVER sent on the wire for an MCP call; it labels the
+    :class:`Decision` this tool's calls produce, and logs. Approval holds are
+    matched on the device from the wire name through the ``ciba_methods`` the
+    console publishes beside each class's ``ciba_tools`` (D-106-9 item 2), not
+    from anything this field carries.
     """
 
     tool_id: str
@@ -261,10 +274,17 @@ class Caller:
             # stream, and the spec requires the client to declare it takes both.
             # Saying so is what makes the SSE branch below reachable.
             "headers": headers,
-            "tool": tool.tool_id,
-            # #370: the kebab MCP route, mirrored beside `tool` so the
-            # Assembler can rebuild `params.name` on the `mcp_meta` flight
-            # instead of falling back to the dotted TBAC id.
+            # The sealed `tool` IS the MCP wire name, the same string as
+            # `params.name` in the body above. The RSV forwards a `tools/call`
+            # only if they are equal (ADR-0103 D-103-7) and otherwise refuses
+            # `0x002B mismatch:tool`. ADR-0106 D-106-9 item 1: `tool.tool_id`
+            # (a console id, the caller's own label) is never sealed here.
+            # Until 0.1.19 this sent `tool.tool_id`, which made every call
+            # whose label differed from its wire name unforwardable.
+            "tool": tool.name,
+            # #370: the Assembler rebuilds `params.name` from this field on the
+            # `mcp_meta` flight. Kept, and equal to `tool`, so the rebuilt
+            # `params.name`, the encrypted body and the sealed tool all agree.
             "mcp_tool_name": tool.name,
             "action": list(tool.actions),
             "resource": tool.resource,
@@ -287,7 +307,13 @@ class Caller:
         *,
         call_id: str | None = None,
     ) -> Decision:
-        """Route one tool call through HAAP and classify the answer."""
+        """Route one tool call through HAAP and classify the answer.
+
+        The returned :attr:`Decision.tool` is ``tool.tool_id`` — the caller's
+        own label — not the wire name sealed into the token. That is unchanged
+        by 0.1.19 on purpose: it is the vocabulary a caller reports and logs
+        in, and nothing it says reaches the wire.
+        """
         kwargs = self.invoke_kwargs(tool, principal, arguments, call_id=call_id)
         try:
             resp = self.agent.invoke(**kwargs)

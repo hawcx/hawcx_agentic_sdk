@@ -39,8 +39,10 @@ export interface HawcxAgentInvokeOptions {
   headers?: Record<string, string>;
   tool?: string;
   /**
-   * Downstream MCP tool name (kebab route) that becomes JSON-RPC `params.name`
-   * on `mcp_meta` calls. Distinct from `tool` (dotted TBAC id).
+   * Downstream MCP tool name that becomes JSON-RPC `params.name` on
+   * `mcp_meta` calls. For an MCP `tools/call` it MUST equal `tool` (the RSV
+   * refuses `0x002B mismatch:tool` otherwise; ADR-0103 D-103-7, ADR-0106
+   * D-106-9 item 1).
    */
   mcpToolName?: string;
   action?: readonly string[];
@@ -301,6 +303,19 @@ export class HawcxAgent {
     }
     if (opts.actingForUser !== null) {
       this.assertPrincipalAllowed(opts.actingForUser);
+    }
+    // ADR-0103 D-103-7 / ADR-0106 D-106-9 item 1: on an MCP tools/call the
+    // token's sealed `tool` must equal params.name, which the Assembler takes
+    // from mcpToolName. A call where they differ is refused 0x002B
+    // `mismatch:tool` at the gateway on every attempt; refuse it here, before
+    // any IPC bytes are written, with a reason the caller can act on.
+    if (opts.mcpToolName !== undefined && opts.mcpToolName !== (opts.tool ?? "")) {
+      throw new Error(
+        `tool ${JSON.stringify(opts.tool ?? "")} != mcpToolName ` +
+          `${JSON.stringify(opts.mcpToolName)}: an MCP tools/call must seal its ` +
+          "wire name as `tool` (ADR-0103 D-103-7, ADR-0106 D-106-9); pass the " +
+          "same string for both",
+      );
     }
     const requestId = opts.requestId ?? `req-${randomUUID().replace(/-/g, "").slice(0, 16)}`;
     return this.client.invoke({
