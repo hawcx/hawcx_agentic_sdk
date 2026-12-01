@@ -369,6 +369,19 @@ class HawcxAgent:
         client = self._client
         if client is None:
             raise HawcxError("agent already closed")
+        # ADR-0103 D-103-7 / ADR-0106 D-106-9 item 1: on an MCP `tools/call`
+        # the token's sealed `tool` must equal `params.name`, which the
+        # Assembler takes from `mcp_tool_name`. A call where they differ is
+        # refused 0x002B `mismatch:tool` at the gateway on every attempt, so
+        # refuse it here, before any IPC bytes are written, with a reason the
+        # caller can act on.
+        if mcp_tool_name is not None and mcp_tool_name != tool:
+            raise HawcxError(
+                f"tool {tool!r} != mcp_tool_name {mcp_tool_name!r}: an MCP "
+                "tools/call must seal its wire name as `tool` "
+                "(ADR-0103 D-103-7, ADR-0106 D-106-9); pass the same string "
+                "for both"
+            )
         if acting_for_user is not None:
             self._assert_principal_allowed(acting_for_user)
         validated_provider = _validate_provider(provider)

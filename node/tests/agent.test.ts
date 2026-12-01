@@ -389,16 +389,37 @@ describe.skipIf(process.platform === "win32")("invoke transports", () => {
       await agent.invokeFor("alice", {
         targetRsUrl: "https://mcp.example.com",
         httpMethod: "POST",
-        tool: "docs.read",
+        tool: "read-doc",
         mcpToolName: "read-doc",
         transport: TokenTransport.McpMeta,
       });
     } finally {
       agent.close();
     }
-    expect(mock.receivedRequest?.tool).toBe("docs.read");
+    // ADR-0103 D-103-7 / ADR-0106 D-106-9: the sealed tool is the wire name.
+    expect(mock.receivedRequest?.tool).toBe("read-doc");
     expect(mock.receivedRequest?.mcp_tool_name).toBe("read-doc");
     expect(mock.receivedRequest?.acting_for_user).toBe("alice");
+  });
+
+  it("refuses a tool that differs from mcpToolName before any IPC (D-103-7)", async () => {
+    const agent = await HawcxAgent.connect(mock.socketPath, {
+      principalAllowlist: ["alice"],
+    });
+    try {
+      await expect(
+        agent.invokeFor("alice", {
+          targetRsUrl: "https://mcp.example.com",
+          httpMethod: "POST",
+          tool: "docs.read",
+          mcpToolName: "read-doc",
+          transport: TokenTransport.McpMeta,
+        }),
+      ).rejects.toThrow(/D-103-7/);
+    } finally {
+      agent.close();
+    }
+    expect(mock.receivedRequest).toBeNull();
   });
 });
 

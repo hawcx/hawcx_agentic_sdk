@@ -9,7 +9,7 @@ import pytest
 
 from hawcx_haap import HawcxAgent, TokenTransport
 from hawcx_haap.agent import default_endpoint_for
-from hawcx_haap.errors import RequestRejected
+from hawcx_haap.errors import HawcxError, RequestRejected
 
 
 def test_default_endpoint_for_unix(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -185,15 +185,44 @@ def test_invoke_for_forwards_the_downstream_mcp_tool_name(
         agent.invoke_for(
             "bob",
             target_rs_url="https://api.example.com/echo",
-            tool="o365.groups.read",
+            tool="list-groups",
             mcp_tool_name="list-groups",
             body=b"hi",
         )
     assert mock_assembler.received_request is not None
     assert mock_assembler.received_request.get("mcp_tool_name") == "list-groups"
-    # The dotted id must still travel as `tool` — the two are different fields
-    # with different consumers, not alternatives.
-    assert mock_assembler.received_request.get("tool") == "o365.groups.read"
+    # ADR-0103 D-103-7 / ADR-0106 D-106-9: the sealed `tool` is the same wire
+    # name; the two fields still travel separately on the wire.
+    assert mock_assembler.received_request.get("tool") == "list-groups"
+
+
+def test_invoke_refuses_tool_that_differs_from_mcp_tool_name(
+    mock_assembler, mock_assembler_endpoint: str
+) -> None:
+    """A console id as `tool` beside a different wire name is refused locally.
+
+    The gateway would refuse it 0x002B `mismatch:tool` on every attempt
+    (ADR-0103 D-103-7); refusing before any IPC bytes are written gives the
+    caller an actionable reason instead. Both entry points are covered.
+    """
+    with HawcxAgent.connect(mock_assembler_endpoint, principal_allowlist=["bob"]) as agent:
+        with pytest.raises(HawcxError, match="D-103-7"):
+            agent.invoke(
+                target_rs_url="https://api.example.com/echo",
+                tool="o365.groups.read",
+                mcp_tool_name="list-groups",
+                body=b"hi",
+                acting_for_user=None,
+            )
+        with pytest.raises(HawcxError, match="D-103-7"):
+            agent.invoke_for(
+                "bob",
+                target_rs_url="https://api.example.com/echo",
+                tool="o365.groups.read",
+                mcp_tool_name="list-groups",
+                body=b"hi",
+            )
+    assert mock_assembler.received_request is None
 
 
 def test_invoke_for_rejects_empty_principal(mock_assembler_endpoint: str) -> None:
