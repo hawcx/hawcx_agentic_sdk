@@ -70,7 +70,9 @@ def test_the_only_egress_path_is_invoke() -> None:
 
     assert len(agent.calls) == 2
     first, second = agent.calls
-    assert first["tool"] == "mail.read"
+    # ADR-0106 D-106-9 item 1 / ADR-0103 D-103-7: the sealed tool is the MCP
+    # wire name, never the caller's `tool_id` label.
+    assert first["tool"] == "list_messages"
     assert first["action"] == ["read"]
     assert first["resource"] == "mailbox"
     assert first["target_rs_url"] == MAIL_READ.url
@@ -85,10 +87,11 @@ def test_the_only_egress_path_is_invoke() -> None:
     assert first["transport"] is TokenTransport.MCP_META
     assert first["provider"] == "example"
     assert second["action"] == ["write"]
-    # #370: the kebab MCP route the Assembler rebuilds `params.name` from on
-    # the `mcp_meta` flight -- distinct from `tool`, the dotted TBAC id.
+    # #370: the route the Assembler rebuilds `params.name` from on the
+    # `mcp_meta` flight -- equal to `tool`, so the RSV's D-103-7 check passes.
     assert first["mcp_tool_name"] == "list_messages"
     assert second["mcp_tool_name"] == "send_message"
+    assert second["tool"] == "send_message"
 
 
 def test_the_body_is_an_mcp_tools_call_with_no_forged_hawcx_envelope() -> None:
@@ -155,7 +158,63 @@ def test_invoke_kwargs_needs_no_agent_and_serializes_through_the_sdk() -> None:
     assert wire["provider"] == "example"
     assert "_meta" not in wire
     assert wire["mcp_tool_name"] == MAIL_SEND.name
+    assert wire["tool"] == MAIL_SEND.name
     assert wire["tool_arguments"] == dict(MAIL_SEND.arguments)
+
+
+# ── The sealed tool is the wire name (ADR-0103 D-103-7, ADR-0106 D-106-9) ──
+
+# A console id that is not its wire name: the exact shape the 2026-12-01 demo
+# refused on every call (`0x002B mismatch:tool tool="list-groups"`).
+O365_GROUPS_READ = McpTool(
+    tool_id="o365.groups.read",
+    url="https://gw.example.invalid/mcp",
+    name="list-groups",
+    actions=("read",),
+    resource="groups",
+)
+
+
+def test_the_sealed_tool_is_the_wire_name_not_the_console_id() -> None:
+    caller = Caller(provider="microsoft-graph")
+    kwargs = caller.invoke_kwargs(O365_GROUPS_READ, "alice@example.invalid")
+
+    assert kwargs["tool"] == "list-groups"
+    assert kwargs["mcp_tool_name"] == "list-groups"
+    assert json.loads(kwargs["body"])["params"]["name"] == "list-groups"
+    assert "o365.groups.read" not in json.dumps(
+        {k: v for k, v in kwargs.items() if k not in ("body", "transport")}
+    )
+    # And through the SDK's own serialization, i.e. what reaches the Assembler.
+    body = kwargs.pop("body")
+    wire = ToolCallRequest(
+        request_id="d-103-7", plaintext_request_body=body, **kwargs
+    ).to_wire()
+    assert wire["tool"] == wire["mcp_tool_name"] == "list-groups"
+
+
+def test_the_envelope_params_name_is_the_wire_name() -> None:
+    env = Caller().envelope(O365_GROUPS_READ)
+    assert env["method"] == "tools/call"
+    assert env["params"]["name"] == "list-groups"
+
+
+def test_decision_tool_still_reports_the_callers_tool_id() -> None:
+    """Kept on purpose: `Decision.tool` is the caller's label, for reports and
+    logs. Only the wire changed; a caller's evidence vocabulary did not."""
+    agent = RecordingAgent()
+    allowed = Caller(agent=agent).call(O365_GROUPS_READ, "alice@example.invalid")
+    assert agent.calls[0]["tool"] == "list-groups"
+    assert allowed.tool == "o365.groups.read"
+
+    def reject(_kwargs):
+        raise RequestRejected("req-9", "CibaDenied")
+
+    denied = Caller(agent=RecordingAgent(reject)).call(
+        O365_GROUPS_READ, "alice@example.invalid"
+    )
+    assert denied.tool == "o365.groups.read"
+    assert not denied.allowed
 
 
 # ── Classification ───────────────────────────────────────────────────

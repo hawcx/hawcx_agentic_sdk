@@ -371,7 +371,10 @@ def generate_config(doc: dict[str, Any], *, source_path: str = "<template>") -> 
         "#:",
         "#: `name` is the downstream MCP tool name from the server's own",
         "#: `tools/list` -- not the HAAP tool id, and not a guess at it. Enumerate",
-        "#: the tenant's MCP inventory and paste the real names in.",
+        "#: the tenant's MCP inventory and paste the real names in. `name` is also",
+        "#: the tool sealed into each call's token: the RSV refuses a call whose",
+        "#: sealed tool is not its `params.name` (0x002B mismatch:tool). `tool_id`",
+        "#: stays your label for it and never reaches the wire.",
         "TOOLS: dict[str, McpTool] = {",
     ]
 

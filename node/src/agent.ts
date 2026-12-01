@@ -39,8 +39,10 @@ export interface HawcxAgentInvokeOptions {
   headers?: Record<string, string>;
   tool?: string;
   /**
-   * Downstream MCP tool name (kebab route) that becomes JSON-RPC `params.name`
-   * on `mcp_meta` calls. Distinct from `tool` (dotted TBAC id).
+   * Downstream MCP tool name that becomes JSON-RPC `params.name` on
+   * `mcp_meta` calls. For an MCP `tools/call` it MUST equal `tool` (the RSV
+   * refuses `0x002B mismatch:tool` otherwise; ADR-0103 D-103-7, ADR-0106
+   * D-106-9 item 1).
    */
   mcpToolName?: string;
   action?: readonly string[];

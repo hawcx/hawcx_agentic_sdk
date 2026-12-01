@@ -3,33 +3,36 @@
 Drives the SDK's MCP caller from a LangChain agent so every tool call is
 authenticated through the Hawcx pipeline and attributed to one named end-user.
 
-TWO IDENTIFIERS, ONE CALL — the thing to understand before editing this file
-------------------------------------------------------------------------------
-A tool call carries BOTH identifiers, in different fields, and nothing
-translates between them:
+TWO VOCABULARIES, ONE WIRE NAME — the thing to understand before editing this file
+----------------------------------------------------------------------------------
+Each tool has a console id (``o365.groups.members_write``) and one or more MCP
+wire names (``add-group-member``). Only the wire name goes on the wire:
 
-* ``tool=<dotted id>`` (``o365.groups.members_write``) is the **TBAC scope**.
-  The Assembler mints against it and the cascade enforces it at Step 13. Policy
-  vocabulary.
-* ``params.name=<kebab name>`` (``add-group-member``) is the **route**. The RSV
-  derives ``(provider, action, resource)`` from it through the operator-managed
-  routing config (CS v7.8.1 §45.7.5.3); unresolvable input is fail-closed per
-  §45.7.5.5. Wire vocabulary.
-
-They are deliberately never unified: §45.7.5.1 forbids the Assembler from
-emitting any destination tuple, because agent-controllable destination input
-would violate §45.7.2's wire-derivation invariant. The dotted id cannot route,
-and the kebab name cannot be the scope.
+* ``params.name=<wire name>`` is the **route**. The RSV derives ``(provider,
+  action, resource)`` from it through the operator-managed routing config
+  (CS v7.8.1 §45.7.5.3); unresolvable input is fail-closed per §45.7.5.5.
+* ``tool=<wire name>`` is the tool **sealed into the token**, the same string.
+  The RSV forwards an MCP ``tools/call`` only if the sealed ``tool`` equals
+  ``params.name`` (ADR-0103 D-103-7, §45.7.2) and refuses anything else with
+  ``0x002B mismatch:tool`` — enforced by default since authorizer #363.
+* The console id is the organization's **authoring** vocabulary: policy and
+  CIBA approval (``ciba_tools``) are written in it, and the console publishes
+  the wire methods each id stands for (``ciba_methods``) so the device can
+  match a wire-named call back to it (ADR-0106 D-106-9). It is never sealed
+  into the token of an MCP call. Here it survives only as ``McpTool.tool_id``,
+  the caller's own label, which ``Decision.tool`` reports.
 
 ``hawcx_haap.mcp_caller`` is the carrier for exactly this — ``McpTool`` holds
 ``tool_id`` AND ``name``, ``Caller.envelope()`` puts the name at
-``params.name``, and ``Caller.invoke_kwargs()`` puts the id at ``tool=`` while
-supplying the JSON-RPC ``body``, the ``content_type`` and the ``transport``.
-Build on it. An earlier draft of this file called ``agent.invoke()`` directly
-with no body at all, which meant no JSON-RPC document existed and
-``params.name`` was never set — and passed the MCP name as a keyword, which
-lands in ``params.arguments`` and reaches Graph as a bogus argument (a 400, not
-a routing hint).
+``params.name``, and ``Caller.invoke_kwargs()`` puts the same name at ``tool=``
+and ``mcp_tool_name=`` while supplying the JSON-RPC ``body``, the
+``content_type`` and the ``transport``. Build on it. (Before SDK 0.1.19,
+``invoke_kwargs`` put the console id at ``tool=``; every call whose id differed
+from its name was then refused ``mismatch:tool``.) An earlier draft of this
+file called ``agent.invoke()`` directly with no body at all, which meant no
+JSON-RPC document existed and ``params.name`` was never set — and passed the
+MCP name as a keyword, which lands in ``params.arguments`` and reaches Graph as
+a bogus argument (a 400, not a routing hint).
 
 WHICH EGRESS PATH THIS DEMO IS PINNED TO, AND WHY
 --------------------------------------------------
@@ -45,6 +48,8 @@ AEAD-encrypts the envelope where nothing reads it, so a kebab-keyed map cannot
 resolve it and every call fail-closes as what looks like a policy denial. That
 is a real Assembler defect, filed separately against
 ``hx_agent_client_auth_service``. Until it lands, keep ``provider`` set.
+(Since SDK 0.1.19 ``tool`` is itself the wire name, so that copy would now
+carry the right name; the pin stays until the direct path is re-measured.)
 
 ATTRIBUTION IS BOUND, NOT SUGGESTED
 ------------------------------------

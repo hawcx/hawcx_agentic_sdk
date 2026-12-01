@@ -344,7 +344,8 @@ def test_config_placeholders_fail_loudly_naming_every_one(tmp_path):
 
 def test_filled_config_drives_a_caller(tmp_path):
     """The point of the file: what it declares is what reaches `invoke()`. The
-    tool id and actions come from the template, the endpoint from the tenant."""
+    actions come from the template; the endpoint and the MCP name (which is
+    also the sealed tool) from the tenant."""
     src = (
         generate_config(UKG_O365)
         .replace("PROVIDER: str | None = FILL_ME", 'PROVIDER: str | None = "microsoft"')
@@ -368,7 +369,10 @@ def test_filled_config_drives_a_caller(tmp_path):
         kwargs = Caller(provider=cfg.PROVIDER).invoke_kwargs(
             cfg.TOOLS["o365.group.add_member"], cfg.PRINCIPAL_ALLOWLIST[0]
         )
-        assert kwargs["tool"] == "o365.group.add_member"
+        # The sealed tool is the MCP wire name the tenant filled in, not the
+        # template's tool id (ADR-0103 D-103-7, ADR-0106 D-106-9 item 1).
+        assert kwargs["tool"] == "add_member"
+        assert kwargs["mcp_tool_name"] == "add_member"
         assert kwargs["action"] == ["write"]
         assert kwargs["target_rs_url"] == "https://mcp.example.com/o365"
         assert kwargs["provider"] == "microsoft"

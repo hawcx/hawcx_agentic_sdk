@@ -6,6 +6,59 @@ versions track each language surface independently (Rust crate
 versions in `Cargo.toml`, Node version in `node/package.json`, Python
 version in `python/pyproject.toml`).
 
+## [0.1.19] - unreleased (Python surface only)
+
+**Wire-behaviour change.** ADR-0106 D-106-9 item 1, which reconciles ADR-0106
+with ADR-0103 D-103-7.
+
+- **FIX: an MCP call's sealed `tool` is the MCP wire name, not the caller's
+  `tool_id`.** `Caller.invoke_kwargs` sent `"tool": tool.tool_id` beside
+  `"mcp_tool_name": tool.name`. The Assembler seals `tool` into the token and
+  sends `mcp_tool_name` as `params.name`, and the RSV forwards a `tools/call`
+  only if the two are equal (D-103-7, `enforce` by default since authorizer
+  #363, 2026-11-21). So every call whose `tool_id` differed from its `name`
+  was refused `0x002B mismatch:tool`: the 2026-12-01 demo refused every
+  `hx-agent` call this way. It now sends `"tool": tool.name`;
+  `mcp_tool_name` is unchanged and equal to it.
+- **Unchanged on purpose:** `McpTool(tool_id=…, name=…)` keeps its constructor.
+  `tool_id` is now documented as what it is: the caller's own label (typically
+  the console tool id), never sealed into the token of an MCP call.
+  `Decision.tool` still reports `tool_id`.
+- **Follows automatically:** the `hawcx init` config (`TOOLS: dict[str,
+  McpTool]`) goes through `Caller`, so its calls now seal the tenant-filled
+  `name`; the generated comment says so.
+- **Not changed, and not MCP calls:** `A2ACaller` (HTTP-header transport,
+  `a2a.<callee>.<action>` tool), `hawcx_crewai.HawcxTool`, the
+  `hawcx wrap`-generated tool classes (`tool=self.TOOL_ID`, no body) and the
+  `minimal`/`chat_demo_agent` examples send no MCP `tools/call` document, so
+  D-103-7 does not apply to them. They still pass their own `tool` id.
+- **Docs:** `ToolCallRequest.mcp_tool_name` (Python) and `mcpToolName` (Node,
+  comment only, no Node version change) no longer describe `tool` as "the
+  dotted TBAC id"; `examples/langchain_integration.py` explains the two
+  vocabularies as they now are.
+- **Tests:** `test_mcp_caller.py` pins `McpTool(tool_id="o365.groups.read",
+  name="list-groups")` → `tool == mcp_tool_name == params.name ==
+  "list-groups"` and `Decision.tool == "o365.groups.read"`;
+  `test_prop_mcp_caller.py` (hypothesis) asserts
+  `tool == mcp_tool_name == params.name` for arbitrary pairs, also through
+  `ToolCallRequest.to_wire()`.
+
+> **Rollout constraint — do not ship an agent built on this release to an
+> organization until that organization is ready for it** (ADR-0106 D-106-9
+> item 5, the fixed order CAS → console → agents). Every device in the
+> organization must first run a CAS (Manager release) with `ciba_methods`
+> support, and the console must have emitted `ciba_methods` and republished
+> the bundle of every class with `require_ciba`. Older devices silently ignore
+> `ciba_methods` and match a `ciba_tools` entry only against a console id or
+> its decomposition, so a wire-named call there can **skip an approval hold
+> with no error** (D-106-9 Context table: e.g. `o365.groups.members_write`,
+> `slack.messages.send`, most `salesforce.records.*`). Before that, agents
+> still sending console ids are refused by the RSV — visibly, not silently.
+
+Also carries the Python changes merged after the `python-v0.1.18` tag and not
+yet released: #143 (V-17 principal binding / wire-int hardening) and #145
+(HAAP §51 A2A caller, `call_id` extension context, Agent Card builder).
+
 ## [0.1.18] - 2026-11-20 (Python surface) / [0.1.6] - 2026-11-20 (Node surface)
 
 Security hardening and SDK parity closeout (`HAAP-AUD-15` / Wave-0):
