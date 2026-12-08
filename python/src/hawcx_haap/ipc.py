@@ -758,6 +758,26 @@ def _validate_ipc_socket_path(socket_path: str) -> os.stat_result | None:
     return sock_stat
 
 
+def _peer_uid_is_trusted(peer_uid: int, expected_uid: int) -> bool:
+    """Accept the expected principal, or root (uid 0).
+
+    On both Linux (``SO_PEERCRED``) and macOS (``LOCAL_PEERCRED``) a connecting
+    client sees the credentials of the process that called ``listen(2)``, not of
+    the process that later ``accept(2)``s. The supervisor binds and listens on
+    ``agent-assembler-N.sock`` as root (``bind_seat_listener``) and hands the
+    listening descriptor to the Assembler, which runs as the credential
+    principal that ``HAAP_SDK_EXPECTED_PEER_UID`` names. So the kernel reports
+    uid 0 for a genuine Assembler, and requiring the credential uid alone
+    refused every connect (2026-12-08 demo, ``has uid 0, expected 60003``).
+
+    Root is already trusted for the socket's parent directory
+    (:func:`_validate_ipc_socket_path`), and only a root process can listen as
+    uid 0, so this keeps the control's purpose: no non-root process other than
+    the expected principal can serve this socket.
+    """
+    return peer_uid == expected_uid or peer_uid == 0
+
+
 def _verify_peer_after_connect(
     sock: socket.socket, pre_stat: os.stat_result, socket_path: str
 ) -> None:
@@ -766,10 +786,11 @@ def _verify_peer_after_connect(
     Kernel-attested peer credential verification on the *connected* socket:
 
     1. ``SO_PEERCRED`` (Linux) — reads ``struct ucred`` via ``SOL_SOCKET`` /
-       ``SO_PEERCRED`` and asserts ``peer_uid == expected_uid``.
+       ``SO_PEERCRED`` and asserts the peer is ``expected_uid`` or root
+       (see :func:`_peer_uid_is_trusted`).
     2. ``LOCAL_PEERCRED`` (macOS / Darwin) — reads ``struct xucred`` via
        ``SOL_LOCAL`` (0) / ``LOCAL_PEERCRED`` (0x001), verifies
-       ``cr_version == 0``, and asserts ``cr_uid == expected_uid``.
+       ``cr_version == 0``, and asserts ``cr_uid`` is ``expected_uid`` or root.
     3. Other POSIX platforms without ``SO_PEERCRED`` / Darwin ``LOCAL_PEERCRED``:
        fails closed if ``HAAP_SDK_EXPECTED_PEER_UID`` is explicitly set;
        otherwise falls back to a post-connect path re-stat asserting
@@ -799,7 +820,7 @@ def _verify_peer_after_connect(
                 f"(expected {ucred_size}); refusing the connection"
             )
         _pid, peer_uid, _gid = struct.unpack("i2I", creds)
-        if peer_uid != expected_uid:
+        if not _peer_uid_is_trusted(peer_uid, expected_uid):
             sock.close()
             raise IpcError(
                 f"IPC peer on {socket_path} has uid {peer_uid}, expected "
@@ -830,7 +851,7 @@ def _verify_peer_after_connect(
                 f"LOCAL_PEERCRED on {socket_path} returned unsupported xucred "
                 f"version {cr_version} (expected {_XUCRED_VERSION}); refusing the connection"
             )
-        if peer_uid != expected_uid:
+        if not _peer_uid_is_trusted(peer_uid, expected_uid):
             sock.close()
             raise IpcError(
                 f"IPC peer on {socket_path} has uid {peer_uid}, expected "

@@ -319,6 +319,8 @@ def test_peer_uid_mismatch_rejected_via_kernel_peercred(
     import os
     import sys
 
+    if os.getuid() == 0:
+        pytest.skip("a root peer is trusted by design; run as a non-root user")
     wrong_uid = os.getuid() + 1
     monkeypatch.setenv("HAAP_SDK_EXPECTED_PEER_UID", str(wrong_uid))
     expected_mech = "LOCAL_PEERCRED" if sys.platform == "darwin" else "SO_PEERCRED"
@@ -437,4 +439,70 @@ def test_unsupported_posix_platform_with_explicit_expected_uid_fails_closed(
 
     with pytest.raises(IpcError, match="exposes neither SO_PEERCRED nor LOCAL_PEERCRED"):
         ipc._verify_peer_after_connect(fake_sock, fake_stat, "/tmp/test.sock")
+    fake_sock.close.assert_called_once()
+
+
+# The supervisor binds and listen()s on agent-assembler-N.sock as root and hands
+# the listening fd to the Assembler (credential principal). The kernel reports
+# the listen()er's uid to the connecting client on BOTH platforms, so a genuine
+# Assembler reads as uid 0 (2026-12-08 demo: "has uid 0, expected 60003").
+_CREDENTIAL_UID = 60003
+
+
+def _darwin_peer(monkeypatch: pytest.MonkeyPatch, peer_uid: int):
+    import sys
+    from unittest.mock import MagicMock
+
+    from hawcx_haap import ipc
+
+    monkeypatch.setenv("HAAP_SDK_EXPECTED_PEER_UID", str(_CREDENTIAL_UID))
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.delattr(socket, "SO_PEERCRED", raising=False)
+    fake_sock = MagicMock()
+    fake_sock.getsockopt.return_value = struct.pack(
+        ipc._XUCRED_FMT, ipc._XUCRED_VERSION, peer_uid, 0, *([0] * 16)
+    )
+    return ipc, fake_sock, MagicMock(st_uid=0)
+
+
+def _linux_peer(monkeypatch: pytest.MonkeyPatch, peer_uid: int):
+    from unittest.mock import MagicMock
+
+    from hawcx_haap import ipc
+
+    monkeypatch.setenv("HAAP_SDK_EXPECTED_PEER_UID", str(_CREDENTIAL_UID))
+    monkeypatch.setattr(socket, "SO_PEERCRED", 17, raising=False)
+    fake_sock = MagicMock()
+    fake_sock.getsockopt.return_value = struct.pack("i2I", 4242, peer_uid, 0)
+    return ipc, fake_sock, MagicMock(st_uid=0)
+
+
+@pytest.mark.parametrize("make_peer", [_darwin_peer, _linux_peer], ids=["darwin", "linux"])
+def test_root_listener_handed_to_the_assembler_is_accepted(
+    monkeypatch: pytest.MonkeyPatch, make_peer
+) -> None:
+    """Positive control: the supervisor-bound seat socket reports uid 0."""
+    ipc, fake_sock, fake_stat = make_peer(monkeypatch, 0)
+    ipc._verify_peer_after_connect(fake_sock, fake_stat, "/tmp/agent-assembler-0.sock")
+    fake_sock.close.assert_not_called()
+
+
+@pytest.mark.parametrize("make_peer", [_darwin_peer, _linux_peer], ids=["darwin", "linux"])
+def test_the_credential_principal_itself_is_still_accepted(
+    monkeypatch: pytest.MonkeyPatch, make_peer
+) -> None:
+    ipc, fake_sock, fake_stat = make_peer(monkeypatch, _CREDENTIAL_UID)
+    ipc._verify_peer_after_connect(fake_sock, fake_stat, "/tmp/agent-assembler-0.sock")
+    fake_sock.close.assert_not_called()
+
+
+@pytest.mark.parametrize("make_peer", [_darwin_peer, _linux_peer], ids=["darwin", "linux"])
+@pytest.mark.parametrize("stranger", [1, 501, _CREDENTIAL_UID - 1, _CREDENTIAL_UID + 1, 0xFFFFFFFF])
+def test_a_non_root_stranger_is_still_refused(
+    monkeypatch: pytest.MonkeyPatch, make_peer, stranger: int
+) -> None:
+    """Negative control: accepting root must not widen to any other uid."""
+    ipc, fake_sock, fake_stat = make_peer(monkeypatch, stranger)
+    with pytest.raises(IpcError, match=f"has uid {stranger}, expected {_CREDENTIAL_UID}"):
+        ipc._verify_peer_after_connect(fake_sock, fake_stat, "/tmp/agent-assembler-0.sock")
     fake_sock.close.assert_called_once()
