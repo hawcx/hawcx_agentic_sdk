@@ -195,7 +195,7 @@ def test_write_tools_require_their_target_explicitly():
 # ── The wire request ─────────────────────────────────────────────────────────
 
 
-def test_the_built_request_carries_a_json_rpc_body_naming_the_mcp_tool():
+def test_the_built_request_carries_a_json_rpc_body_naming_the_mcp_tool(monkeypatch):
     """The defect this rewrite fixes, pinned.
 
     The previous version called `agent.invoke()` with no `body`, so no JSON-RPC
@@ -206,6 +206,9 @@ def test_the_built_request_carries_a_json_rpc_body_naming_the_mcp_tool():
     """
     from hawcx_haap.mcp_caller import Caller
 
+    # Only the HTTP carriage sends the document as the body; an MCP carriage
+    # sends `tool_arguments` alone (side-effect PoP, CS §39.7).
+    monkeypatch.setenv("HAAP_SDK_TOKEN_TRANSPORT", "http_header")
     module = _load_example()
     tool = next(
         t for t in module.m365_tools(endpoint="https://gw.example/mcp")
@@ -232,11 +235,12 @@ def test_the_built_request_carries_a_json_rpc_body_naming_the_mcp_tool():
     assert kwargs["content_type"] == "application/json"
 
 
-def test_the_agent_never_forges_the_hawcx_meta_envelope():
+def test_the_agent_never_forges_the_hawcx_meta_envelope(monkeypatch):
     """`params._meta` is the Assembler's to write; an agent writing it forges
     the one thing it is supposed to be unable to forge (§45.7.5)."""
     from hawcx_haap.mcp_caller import Caller
 
+    monkeypatch.setenv("HAAP_SDK_TOKEN_TRANSPORT", "http_header")
     module = _load_example()
     tool = module.m365_tools(endpoint="https://gw.example/mcp")[0]
     body = json.loads(

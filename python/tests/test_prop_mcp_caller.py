@@ -14,7 +14,6 @@ or unicode, so the invariant cannot depend on what the two strings look like.
 
 from __future__ import annotations
 
-import json
 import string
 
 from hypothesis import given, settings
@@ -47,8 +46,9 @@ def _tool(tool_id: str, name: str) -> McpTool:
 @settings(max_examples=300, deadline=None)
 @given(tool_id=_any_text, name=_any_text)
 def test_sealed_tool_equals_mcp_tool_name_equals_params_name(tool_id: str, name: str) -> None:
-    kwargs = Caller().invoke_kwargs(_tool(tool_id, name), "alice@example.invalid")
-    envelope = json.loads(kwargs["body"])
+    tool = _tool(tool_id, name)
+    kwargs = Caller().invoke_kwargs(tool, "alice@example.invalid")
+    envelope = Caller().envelope(tool)
 
     assert kwargs["tool"] == kwargs["mcp_tool_name"] == envelope["params"]["name"] == name
     assert envelope["method"] == "tools/call"
@@ -61,12 +61,9 @@ def test_sealed_tool_equals_mcp_tool_name_equals_params_name(tool_id: str, name:
 @given(tool_id=_any_text, name=_mcp_name)
 def test_the_serialized_wire_request_keeps_the_invariant(tool_id: str, name: str) -> None:
     """Through ``ToolCallRequest.to_wire()``, i.e. what the Assembler receives."""
-    kwargs = Caller(provider="microsoft-graph").invoke_kwargs(
-        _tool(tool_id, name), "alice@example.invalid"
-    )
-    body = kwargs.pop("body")
-    wire = ToolCallRequest(
-        request_id="prop-1", plaintext_request_body=body, **kwargs
-    ).to_wire()
+    tool = _tool(tool_id, name)
+    kwargs = Caller(provider="microsoft-graph").invoke_kwargs(tool, "alice@example.invalid")
+    wire = ToolCallRequest(request_id="prop-1", **kwargs).to_wire()
 
-    assert wire["tool"] == wire["mcp_tool_name"] == json.loads(body)["params"]["name"] == name
+    params_name = Caller().envelope(tool)["params"]["name"]
+    assert wire["tool"] == wire["mcp_tool_name"] == params_name == name

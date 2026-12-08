@@ -267,7 +267,8 @@ class Caller:
             headers[A2A_CALL_ID_HEADER] = resolved_call_id
 
         envelope = self.envelope(tool, arguments)
-        return {
+        transport = _default_transport()
+        kwargs: dict[str, Any] = {
             "target_rs_url": tool.url,
             "http_method": "POST",
             # Streamable HTTP: the server may answer with a JSON body or an SSE
@@ -289,15 +290,24 @@ class Caller:
             "action": list(tool.actions),
             "resource": tool.resource,
             "acting_for_user": principal,
-            "body": json.dumps(envelope).encode("utf-8"),
-            # Wire-equivalent to `envelope()`'s `params.arguments`, so the
-            # Assembler's rebuilt `params` matches what the encrypted body
-            # already shows.
+            # Wire-equivalent to `envelope()`'s `params.arguments`. On an MCP
+            # carriage the Assembler builds `params.arguments` from this field.
             "tool_arguments": envelope["params"]["arguments"],
             "content_type": "application/json",
-            "transport": _default_transport(),
+            "transport": transport,
             "provider": self.provider,
         }
+        # Only the HTTP carriage sends the `tools/call` document as the request
+        # body. On an MCP carriage the Assembler builds `params` itself from
+        # `mcp_tool_name` and `tool_arguments`, and the RSV gateway never reads
+        # an encrypted body there (§45.7.5.1 has no `enc` member). Sending the
+        # whole document anyway made every write unsendable: with side-effect
+        # PoP enforced (HAAP_ASSEMBLER_SIDE_EFFECT_POP=enforce) the Assembler
+        # requires the body, when present, to be exactly the JCS of
+        # `tool_arguments` (CS §39.7), which a JSON-RPC envelope never is.
+        if transport is TokenTransport.HTTP_HEADER:
+            kwargs["body"] = json.dumps(envelope).encode("utf-8")
+        return kwargs
 
     def call(
         self,
