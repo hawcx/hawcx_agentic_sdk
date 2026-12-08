@@ -20,6 +20,17 @@ with ADR-0103 D-103-7.
   was refused `0x002B mismatch:tool`: the 2026-12-01 demo refused every
   `hx-agent` call this way. It now sends `"tool": tool.name`;
   `mcp_tool_name` is unchanged and equal to it.
+- **FIX: an MCP write is no longer refused before the mint for its body.**
+  `Caller.invoke_kwargs` sent the whole JSON-RPC `tools/call` document as
+  `body` (`plaintext_request_body`) on every carriage. With side-effect PoP
+  enforced (`HAAP_ASSEMBLER_SIDE_EFFECT_POP=enforce`, owner decision D4), the
+  Assembler requires a present body to be exactly the JCS of `tool_arguments`
+  (CS §39.7), which an envelope never is, so every MCP write was refused
+  "plaintext_request_body does not match canonical tool_arguments" (2026-12-08
+  demo, Slack send). On an MCP carriage (`mcp_meta`, `mcp_meta_v7_2_5`, the
+  default) `body` is now omitted: the Assembler builds `params` from
+  `mcp_tool_name` and `tool_arguments`, and the RSV gateway never reads an
+  encrypted body there. The `http_header` carriage still sends the document.
 - **Unchanged on purpose:** `McpTool(tool_id=…, name=…)` keeps its constructor.
   `tool_id` is now documented as what it is: the caller's own label (typically
   the console tool id), never sealed into the token of an MCP call.

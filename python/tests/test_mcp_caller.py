@@ -94,7 +94,14 @@ def test_the_only_egress_path_is_invoke() -> None:
     assert second["tool"] == "send_message"
 
 
-def test_the_body_is_an_mcp_tools_call_with_no_forged_hawcx_envelope() -> None:
+@pytest.fixture
+def http_carriage(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The HTTP carriage: the only one that sends the `tools/call` document as
+    the request body."""
+    monkeypatch.setenv("HAAP_SDK_TOKEN_TRANSPORT", "http_header")
+
+
+def test_the_body_is_an_mcp_tools_call_with_no_forged_hawcx_envelope(http_carriage) -> None:
     caller, agent = _caller()
     caller.call(MAIL_READ, "alice@example.invalid")
 
@@ -111,10 +118,10 @@ def test_the_body_is_an_mcp_tools_call_with_no_forged_hawcx_envelope() -> None:
 def test_call_arguments_override_the_tool_defaults() -> None:
     caller, agent = _caller()
     caller.call(MAIL_READ, "alice@example.invalid", {"top": 99})
-    assert json.loads(agent.calls[0]["body"])["params"]["arguments"] == {"top": 99}
+    assert agent.calls[0]["tool_arguments"] == {"top": 99}
 
 
-def test_tool_arguments_matches_the_envelopes_params_arguments() -> None:
+def test_tool_arguments_matches_the_envelopes_params_arguments(http_carriage) -> None:
     """`tool_arguments` must be wire-equivalent to what `envelope()` puts in
     `params.arguments` -- for the tool's own defaults and for a call-time
     override -- so the Assembler's rebuilt `params` matches the encrypted
@@ -129,7 +136,7 @@ def test_tool_arguments_matches_the_envelopes_params_arguments() -> None:
         assert kwargs["tool_arguments"] == json.loads(kwargs["body"])["params"]["arguments"]
 
 
-def test_jsonrpc_ids_are_unique_per_caller() -> None:
+def test_jsonrpc_ids_are_unique_per_caller(http_carriage) -> None:
     caller, agent = _caller()
     for _ in range(3):
         caller.call(MAIL_READ, "alice@example.invalid")
@@ -147,10 +154,7 @@ def test_the_accept_header_admits_both_streamable_http_shapes() -> None:
 
 def test_invoke_kwargs_needs_no_agent_and_serializes_through_the_sdk() -> None:
     kwargs = Caller(provider="example").invoke_kwargs(MAIL_SEND, "alice@example.invalid")
-    body = kwargs.pop("body")
-    wire = ToolCallRequest(
-        request_id="capture-1", plaintext_request_body=body, **kwargs
-    ).to_wire()
+    wire = ToolCallRequest(request_id="capture-1", **kwargs).to_wire()
 
     assert wire["acting_for_user"] == "alice@example.invalid"
     assert wire["action"] == ["write"]
@@ -181,15 +185,11 @@ def test_the_sealed_tool_is_the_wire_name_not_the_console_id() -> None:
 
     assert kwargs["tool"] == "list-groups"
     assert kwargs["mcp_tool_name"] == "list-groups"
-    assert json.loads(kwargs["body"])["params"]["name"] == "list-groups"
     assert "o365.groups.read" not in json.dumps(
-        {k: v for k, v in kwargs.items() if k not in ("body", "transport")}
+        {k: v for k, v in kwargs.items() if k != "transport"}
     )
     # And through the SDK's own serialization, i.e. what reaches the Assembler.
-    body = kwargs.pop("body")
-    wire = ToolCallRequest(
-        request_id="d-103-7", plaintext_request_body=body, **kwargs
-    ).to_wire()
+    wire = ToolCallRequest(request_id="d-103-7", **kwargs).to_wire()
     assert wire["tool"] == wire["mcp_tool_name"] == "list-groups"
 
 
@@ -480,3 +480,36 @@ def test_token_transport_is_overridable_and_rejects_nonsense(monkeypatch):
         assert "not a known transport" in str(e)
     else:
         raise AssertionError("an unknown transport must raise, not silently pass")
+
+
+# ── Side-effect PoP: a write must be sendable (CS §39.7, owner decision D4) ──
+
+
+@pytest.mark.parametrize("carriage", ["mcp_meta", "mcp_meta_v7_2_5", ""])
+def test_an_mcp_carriage_sends_no_body_so_a_write_can_carry_pop(
+    monkeypatch: pytest.MonkeyPatch, carriage: str
+) -> None:
+    """With HAAP_ASSEMBLER_SIDE_EFFECT_POP=enforce the Assembler refuses a write
+    whose `plaintext_request_body` is present and is not exactly the JCS of
+    `tool_arguments`. The JSON-RPC envelope never is, so sending it as the body
+    refused every MCP write before the mint (Demo, 2026-12-08: Slack
+    `slack_send_message` -> "plaintext_request_body does not match canonical
+    tool_arguments"). On an MCP carriage the arguments travel as
+    `tool_arguments` only.
+    """
+    monkeypatch.setenv("HAAP_SDK_TOKEN_TRANSPORT", carriage)
+    kwargs = Caller(provider="slack").invoke_kwargs(
+        MAIL_SEND, "alice@example.invalid", {"channel_id": "C0123ABCD", "message": "hi"}
+    )
+    assert "body" not in kwargs
+    wire = ToolCallRequest(request_id="d4-pop", **kwargs).to_wire()
+    assert "plaintext_request_body" not in wire
+    assert wire["action"] == ["write"]
+    assert wire["tool_arguments"] == {"channel_id": "C0123ABCD", "message": "hi"}
+
+
+def test_the_http_carriage_still_sends_the_tools_call_document(http_carriage) -> None:
+    kwargs = Caller(provider="slack").invoke_kwargs(MAIL_READ, "alice@example.invalid")
+    envelope = json.loads(kwargs["body"])
+    assert envelope["method"] == "tools/call"
+    assert envelope["params"]["arguments"] == kwargs["tool_arguments"]
