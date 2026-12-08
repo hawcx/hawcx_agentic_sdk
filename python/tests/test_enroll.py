@@ -396,6 +396,8 @@ def test_enroll_rejects_mismatched_peer_uid_before_sending_org_token(
     from hawcx_haap.errors import IpcError
 
     auth, _asm, base = enroll_env
+    if os.getuid() == 0:
+        pytest.skip("a root peer is trusted by design; run as a non-root user")
     wrong_uid = os.getuid() + 1
     monkeypatch.setenv("HAAP_SDK_EXPECTED_PEER_UID", str(wrong_uid))
     expected_mech = "LOCAL_PEERCRED" if sys.platform == "darwin" else "SO_PEERCRED"

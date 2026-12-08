@@ -6,6 +6,19 @@ versions track each language surface independently (Rust crate
 versions in `Cargo.toml`, Node version in `node/package.json`, Python
 version in `python/pyproject.toml`).
 
+## [0.1.20] - unreleased (Python surface only)
+
+- **FIX: a supervisor-spawned agent can connect to its Assembler again.** The
+  peer-uid check added in 0.1.18 (HAAP-AUD-15) required the kernel-reported
+  peer to be exactly `HAAP_SDK_EXPECTED_PEER_UID`, the credential principal.
+  But `SO_PEERCRED` (Linux) and `LOCAL_PEERCRED` (macOS) report the process
+  that called `listen(2)`, and the supervisor binds and listens on
+  `agent-assembler-N.sock` as root before handing the descriptor to the
+  Assembler (`bind_seat_listener`). So every connect was refused "IPC peer ...
+  has uid 0, expected 60003" (2026-12-08 demo). The check now also accepts
+  uid 0. Root is already trusted for the socket's parent directory, and only a
+  root process can listen as uid 0, so any other non-root peer is still refused.
+
 ## [0.1.19] - unreleased (Python surface only)
 
 **Wire-behaviour change.** ADR-0106 D-106-9 item 1, which reconciles ADR-0106
