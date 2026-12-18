@@ -109,6 +109,21 @@ def _make_valid_rendered_manifest_docs() -> list[dict[str, Any]]:
                         "hostNetwork": False,
                         "shareProcessNamespace": False,
                         "automountServiceAccountToken": False,
+                        "initContainers": [
+                            {
+                                "name": "netlock",
+                                "command": ["/bin/sh", "-c"],
+                                "args": [
+                                    "set -e; iptables -I OUTPUT 1 -m owner --uid-owner 100001 -j REJECT;"
+                                    " ip6tables -I OUTPUT 1 -m owner --uid-owner 100001 -j REJECT"
+                                ],
+                                "securityContext": {
+                                    "allowPrivilegeEscalation": False,
+                                    "readOnlyRootFilesystem": True,
+                                    "capabilities": {"drop": ["ALL"], "add": ["NET_ADMIN"]},
+                                },
+                            }
+                        ],
                         "containers": [
                             {
                                 "name": "keeper",
@@ -134,6 +149,17 @@ def _make_valid_rendered_manifest_docs() -> list[dict[str, Any]]:
                         ],
                     }
                 },
+            },
+        },
+        {
+            "apiVersion": "networking.k8s.io/v1",
+            "kind": "NetworkPolicy",
+            "metadata": {"name": "haap-agent-example"},
+            "spec": {
+                "podSelector": {
+                    "matchLabels": {"app.kubernetes.io/instance": "haap-agent-example"}
+                },
+                "policyTypes": ["Ingress", "Egress"],
             },
         },
     ]
