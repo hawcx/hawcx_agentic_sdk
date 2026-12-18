@@ -113,6 +113,50 @@ def main(path):
         if med != "Memory":
             fail(f"volume {name} must be emptyDir medium=Memory, got {med!r}")
 
+    # SBX-01: NetworkPolicy is default-deny (ADR-0137 D-137-16 item 6: pod granularity).
+    if spec.get("initContainers"):
+        fail("no initContainers expected (a root NET_ADMIN netlock is ruled out by ADR-0137)")
+    nps = [d for d in docs if d.get("kind") == "NetworkPolicy"]
+    if len(nps) != 1:
+        fail(f"expected exactly one NetworkPolicy, got {len(nps)} (SBX-01)")
+    np_spec = nps[0]["spec"]
+    if set(np_spec.get("policyTypes", [])) != {"Ingress", "Egress"}:
+        fail("NetworkPolicy must declare both Ingress and Egress policyTypes (default deny)")
+    if np_spec.get("ingress"):
+        fail("NetworkPolicy must have no ingress rules (agent pod exposes no service)")
+    sel = np_spec.get("podSelector", {}).get("matchLabels", {})
+    if sel.get("app.kubernetes.io/instance") != sts["metadata"]["name"]:
+        fail("NetworkPolicy podSelector must select this agent instance")
+    pod_labels = sts["spec"]["template"]["metadata"]["labels"]
+    want = {k: pod_labels.get(k) for k in ("app.kubernetes.io/name", "app.kubernetes.io/instance")}
+    if np_spec["podSelector"].get("matchLabels") != want or None in want.values():
+        fail("NetworkPolicy podSelector must equal the pod's name+instance labels")
+    egress = np_spec.get("egress") or []
+    if len(egress) < 2:
+        fail("NetworkPolicy needs the kube-dns rule plus at least one ipBlock rule")
+    dns_rules = 0
+    for rule in egress:
+        peers = rule.get("to")
+        if not peers:
+            fail("NetworkPolicy egress rule with empty/absent `to` allows all destinations")
+        for peer in peers:
+            if "ipBlock" in peer:
+                cidr = peer["ipBlock"].get("cidr", "")
+                if cidr.endswith("/0") or "except" in peer["ipBlock"]:
+                    fail(f"NetworkPolicy ipBlock {cidr!r} is a /0 or uses except")
+                if "namespaceSelector" in peer or "podSelector" in peer:
+                    fail("ipBlock peer must not also carry selectors")
+                if not rule.get("ports"):
+                    fail("ipBlock egress rule must restrict ports")
+            else:
+                ns = peer.get("namespaceSelector", {}).get("matchLabels")
+                pd = peer.get("podSelector", {}).get("matchLabels")
+                if ns != {"kubernetes.io/metadata.name": "kube-system"} or pd != {"k8s-app": "kube-dns"}:
+                    fail(f"only the kube-dns selector peer is allowed, got {peer!r}")
+                dns_rules += 1
+    if dns_rules != 1:
+        fail(f"expected exactly one kube-dns rule, got {dns_rules}")
+
     print(f"OK: {path} — posture={posture} cred={cred} llm={llm} rtc={rtc!r}")
 
 

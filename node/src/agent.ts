@@ -13,6 +13,7 @@
  * agent identity provisioned via CAA).
  */
 
+import { validateAgentId } from "./agentId";
 import { Buffer } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
 import * as os from "node:os";
@@ -96,6 +97,10 @@ export function defaultEndpointFor(
   options: { index?: number; ipcDir?: string } = {},
 ): string {
   const index = options.index ?? 0;
+  validateAgentId(agentId);
+  if (!Number.isSafeInteger(index) || index < 0) {
+    throw new Error(`invalid assembler index ${index}`);
+  }
   if (process.platform === "win32") {
     return `\\\\.\\pipe\\haap-${agentId}-agent-assembler-${index}`;
   }

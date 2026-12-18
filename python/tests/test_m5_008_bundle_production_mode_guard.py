@@ -103,6 +103,12 @@ def _make_valid_rendered_manifest_docs() -> list[dict[str, Any]]:
                 "replicas": 1,
                 "serviceName": "haap-agent-example",
                 "template": {
+                    "metadata": {
+                        "labels": {
+                            "app.kubernetes.io/name": "haap-agent",
+                            "app.kubernetes.io/instance": "haap-agent-example",
+                        }
+                    },
                     "spec": {
                         "hostPID": False,
                         "hostIPC": False,
@@ -134,6 +140,37 @@ def _make_valid_rendered_manifest_docs() -> list[dict[str, Any]]:
                         ],
                     }
                 },
+            },
+        },
+        {
+            "apiVersion": "networking.k8s.io/v1",
+            "kind": "NetworkPolicy",
+            "metadata": {"name": "haap-agent-example"},
+            "spec": {
+                "podSelector": {
+                    "matchLabels": {
+                        "app.kubernetes.io/name": "haap-agent",
+                        "app.kubernetes.io/instance": "haap-agent-example",
+                    }
+                },
+                "policyTypes": ["Ingress", "Egress"],
+                "egress": [
+                    {
+                        "to": [
+                            {
+                                "namespaceSelector": {
+                                    "matchLabels": {"kubernetes.io/metadata.name": "kube-system"}
+                                },
+                                "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}},
+                            }
+                        ],
+                        "ports": [{"port": 53}],
+                    },
+                    {
+                        "to": [{"ipBlock": {"cidr": "203.0.113.10/32"}}],
+                        "ports": [{"port": 443}],
+                    },
+                ],
             },
         },
     ]

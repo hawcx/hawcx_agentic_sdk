@@ -51,3 +51,11 @@ resources:
   agent:
     requests: { cpu: "100m", memory: "256Mi" }
     limits:   { cpu: "1", memory: "1Gi" }
+
+# Egress for the default-deny NetworkPolicy (SBX-01). REQUIRED: the render FAILS
+# when empty. Each entry is {cidr, port}; /0 is refused. DNS (kube-dns) is added
+# by the template. NetworkPolicy is pod-granular and a no-op on a CNI that does
+# not enforce it; the agent shares the pod's allowed hosts but holds no HAAP
+# key/token (ADR-0137 D-137-16 item 6).
+networkPolicy:
+  egress: []

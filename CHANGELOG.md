@@ -6,6 +6,24 @@ versions track each language surface independently (Rust crate
 versions in `Cargo.toml`, Node version in `node/package.json`, Python
 version in `python/pyproject.toml`).
 
+## [0.1.20 audit-1218] - unreleased (Python 0.1.20, Node 0.1.7, agent-pod chart 0.3.0)
+
+- **SECURITY (SBX-01): agent-pod chart renders a default-deny `NetworkPolicy`**
+  (no ingress; egress = kube-dns plus one `ipBlock` rule per
+  `networkPolicy.egress` `{cidr, port}` entry). The render FAILS on an empty
+  list, `/0`, a non-CIDR or a port outside 1..65535, so `networkPolicy.egress`
+  is now a required value. Pod-granular only (ADR-0137 D-137-16 item 6); a
+  no-op on a CNI that does not enforce NetworkPolicy. No root/NET_ADMIN
+  initContainer is added.
+- **SECURITY (SDK-01, Node):** the peer-uid helper runs `python3 -I` (no CWD
+  `socket.py` hijack); `validateAgentId` (one gate, used by `defaultEndpointFor`
+  and `defaultAuthControlSocketFor`) rejects any `agentId` outside
+  `^[a-zA-Z0-9._-]{1,64}$` or containing `..`.
+- **SECURITY (SDK-01, Python):** `validate_trust_zone_origin` rejects
+  `localhost`/`*.localhost` and numeric IPv4 forms (`2130706433`, `0177.0.0.1`,
+  `0x7f.1`, `127.1`); `pipe_win.connect` opens with `SECURITY_SQOS_PRESENT |
+  SECURITY_IDENTIFICATION`.
+
 ## [0.1.20] - unreleased (Python surface only)
 
 - **FIX: a supervisor-spawned agent can connect to its Assembler again.** The

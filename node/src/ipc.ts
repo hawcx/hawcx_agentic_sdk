@@ -146,7 +146,7 @@ export interface ToolCallResponse {
   body: Buffer;
 }
 
-function toolCallRequestToWire(req: ToolCallRequest): Record<string, unknown> {
+export function toolCallRequestToWire(req: ToolCallRequest): Record<string, unknown> {
   const wire: Record<string, unknown> = {
     request_id: req.requestId,
     target_rs_url: req.targetRsUrl,
@@ -516,6 +516,27 @@ function parseStrictUid(raw: string, label: string): number {
   return parsed;
 }
 
+/**
+ * Helper commands for the peer-uid lookup. python3 runs with `-I` (isolated:
+ * no CWD / script dir on sys.path, ignores PYTHON* env and user site) so a
+ * planted `socket.py` in the process CWD cannot hijack the verdict.
+ */
+export function peercredHelperCandidates(
+  platform: NodeJS.Platform,
+): Array<{ bin: string; args: string[] }> {
+  const linux = platform === "linux";
+  return [
+    {
+      bin: "python3",
+      args: ["-I", "-c", linux ? PYTHON_LINUX_PEERCRED_SCRIPT : PYTHON_DARWIN_PEERCRED_SCRIPT],
+    },
+    {
+      bin: "perl",
+      args: ["-e", linux ? PERL_LINUX_PEERCRED_SCRIPT : PERL_DARWIN_PEERCRED_SCRIPT],
+    },
+  ];
+}
+
 function defaultQueryUnixPeerUid(
   fd: number,
   platform: NodeJS.Platform,
@@ -527,16 +548,7 @@ function defaultQueryUnixPeerUid(
   }
   const mechanism: "SO_PEERCRED" | "LOCAL_PEERCRED" =
     platform === "linux" ? "SO_PEERCRED" : "LOCAL_PEERCRED";
-  const candidates: Array<{ bin: string; args: string[] }> =
-    platform === "linux"
-      ? [
-          { bin: "python3", args: ["-c", PYTHON_LINUX_PEERCRED_SCRIPT] },
-          { bin: "perl", args: ["-e", PERL_LINUX_PEERCRED_SCRIPT] },
-        ]
-      : [
-          { bin: "python3", args: ["-c", PYTHON_DARWIN_PEERCRED_SCRIPT] },
-          { bin: "perl", args: ["-e", PERL_DARWIN_PEERCRED_SCRIPT] },
-        ];
+  const candidates = peercredHelperCandidates(platform);
 
   let lastErr: Error | null = null;
   for (const { bin, args } of candidates) {

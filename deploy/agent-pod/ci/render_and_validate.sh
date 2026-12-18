@@ -30,7 +30,18 @@ render() {
   python3 "$HERE/validate_manifest.py" "$OUT/$name.yaml"
 }
 
-render standard                                   # chart defaults (runc)
+render standard --values "$HERE/test-values-standard.yaml"   # chart defaults (runc)
 render critical --values "$HERE/test-values-critical.yaml"
+
+echo "== negative renders (must all FAIL) =="
+for bad in '[]' '[{}]' '[{"cidr":"0.0.0.0/0","port":443}]' '[{"cidr":"::/0","port":443}]' \
+  '[{"cidr":"","port":443}]' '[{"cidr":"abc","port":443}]' '[{"cidr":"10.0.0.0/8\n","port":443}]' \
+  '[{"cidr":"10.0.0.1/32","port":0}]' '[{"cidr":"10.0.0.1/32","port":65536}]' '[{"cidr":"10.0.0.1/32","port":"443"}]'; do
+  if helm template neg "$CHART" -f "$HERE/test-values-standard.yaml" --set-json "networkPolicy.egress=$bad" >/dev/null 2>&1; then
+    echo "FAIL: render accepted networkPolicy.egress=$bad"; exit 1
+  fi
+done
+echo "== validator mutants (must all FAIL) =="
+python3 "$HERE/test_validate_manifest.py" "$OUT/standard.yaml"
 
 echo "ALL OK"

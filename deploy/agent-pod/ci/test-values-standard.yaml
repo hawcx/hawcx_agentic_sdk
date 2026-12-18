@@ -1,0 +1,4 @@
+# CI render fixture for the standard (runc) tier; chart defaults plus the required egress.
+networkPolicy:
+  egress:
+    - { cidr: "203.0.113.10/32", port: 443 }

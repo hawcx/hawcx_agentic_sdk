@@ -707,3 +707,26 @@ def test_hostile_call_ids_bool_traps_prototype_keys_and_seeded_fuzz() -> None:
         else:
             with pytest.raises(A2ACallRecordError):
                 validate_a2a_call_id(candidate)
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://localhost", "https://LOCALHOST:8443", "https://foo.localhost",
+        "https://0177.0.0.1", "https://2130706433", "https://0x7f.0.0.1",
+        "https://0x7f000001", "https://127.1", "https://1.2.3", "https://a.0x10",
+        "https://[::ffff:169.254.169.254]", "https://[::ffff:7f00:1]",
+        "https://169.254.169.254",
+    ],
+)
+def test_sdk01_ssrf_origin_forms_rejected(origin: str) -> None:
+    with pytest.raises(InvalidIdentifierError):
+        validate_trust_zone_origin(origin)
+    with pytest.raises(InvalidIdentifierError):
+        validate_trust_zone_origin(origin, allow_http_loopback=True)
+
+
+def test_sdk01_ssrf_legit_hosts_still_accepted() -> None:
+    assert validate_trust_zone_origin("https://tz.acme.example") == "https://tz.acme.example"
+    assert validate_trust_zone_origin("https://tz1.example:8443") == "https://tz1.example:8443"
+    assert validate_trust_zone_origin("https://10.0.0.5") == "https://10.0.0.5"

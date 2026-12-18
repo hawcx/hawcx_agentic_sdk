@@ -11,6 +11,6 @@ description: >-
   This is the PRODUCTION topology. The docker-compose bundle under docker/ is the
   dev-mode profile (same-UID single node) and is NOT a security boundary.
 type: application
-version: 0.2.0
+version: 0.3.0
 # appVersion tracks the hawcx-manager image the keeper container runs.
 appVersion: "0.8.8"
