@@ -13,6 +13,7 @@
  * exchange an IPC version handshake — it accepts framed requests directly.
  */
 
+import { validateAgentId } from "./agentId";
 import { Buffer } from "node:buffer";
 import * as net from "node:net";
 import * as os from "node:os";
@@ -65,6 +66,7 @@ export function defaultAuthControlSocketFor(
   agentId: string,
   options: { ipcDir?: string } = {},
 ): string {
+  validateAgentId(agentId);
   const override = process.env.HAAP_AUTH_CONTROL_SOCK;
   if (override) {
     return override;

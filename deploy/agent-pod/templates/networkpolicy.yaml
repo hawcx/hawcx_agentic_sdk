@@ -1,7 +1,10 @@
-# SBX-01: default-deny for the agent pod. NetworkPolicy is pod-scoped (it cannot
-# separate keeper from agent); the per-UID split is the netlock initContainer.
-# Ingress: none. Egress: only what values.networkPolicy.egress lists (keeper's
-# Authorizer/EIB peers); empty list = no egress at all.
+# SBX-01: default-deny for the agent pod (no ingress; egress = kube-dns plus the
+# operator's structured {cidr, port} list). NetworkPolicy selects pods, not
+# containers; see values.yaml.
+{{- $egress := .Values.networkPolicy.egress -}}
+{{- if not $egress -}}
+{{- fail "networkPolicy.egress must list at least one {cidr, port} (default-deny: no egress is not a usable agent pod)" -}}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -15,7 +18,28 @@ spec:
       app.kubernetes.io/name: haap-agent
       app.kubernetes.io/instance: {{ .Values.podName | quote }}
   policyTypes: [Ingress, Egress]
-  {{- with .Values.networkPolicy.egress }}
   egress:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    {{- range $e := $egress }}
+    {{- $cidr := required "networkPolicy.egress[].cidr is required" (get $e "cidr") }}
+    {{- if not (kindIs "string" $cidr) }}{{ fail "networkPolicy.egress[].cidr must be a string" }}{{ end }}
+    {{- if not (or (regexMatch "\\A([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}\\z" $cidr) (regexMatch "\\A[0-9a-fA-F:]+/[0-9]{1,3}\\z" $cidr)) }}{{ fail (printf "networkPolicy.egress cidr %q is not a CIDR" $cidr) }}{{ end }}
+    {{- if regexMatch "/0+\\z" $cidr }}{{ fail (printf "networkPolicy.egress cidr %q (/0) is refused" $cidr) }}{{ end }}
+    {{- $port := get $e "port" }}
+    {{- if not (or (kindIs "float64" $port) (kindIs "int64" $port) (kindIs "int" $port)) }}{{ fail "networkPolicy.egress[].port must be an integer" }}{{ end }}
+    {{- if or (lt (int $port) 1) (gt (int $port) 65535) (ne (float64 $port) (float64 (int $port))) }}{{ fail (printf "networkPolicy.egress port %v outside 1..65535" $port) }}{{ end }}
+    - to:
+        - ipBlock:
+            cidr: {{ $cidr | quote }}
+      ports:
+        - { protocol: TCP, port: {{ int $port }} }
+    {{- end }}
