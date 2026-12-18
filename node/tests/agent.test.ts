@@ -147,6 +147,37 @@ describe.skipIf(process.platform === "win32")("HawcxAgent", () => {
   });
 });
 
+describe("defaultEndpointFor agentId validation (SDK-01 traversal)", () => {
+  const bad = ["../x", "a/b", "a\\b", "..", ".", "", " ", "a\0b", "a\nb", "x".repeat(65), "/etc/passwd", "a b", "é"];
+  for (const id of bad) {
+    it(`rejects ${JSON.stringify(id)}`, () => {
+      expect(() => defaultEndpointFor(id, { ipcDir: "/var/run/haap" })).toThrow(/invalid agentId/);
+    });
+  }
+  it("rejects wrong-typed ids and bad indexes", () => {
+    expect(() => defaultEndpointFor(undefined as unknown as string)).toThrow();
+    expect(() => defaultEndpointFor({} as unknown as string)).toThrow();
+    expect(() => defaultEndpointFor("ok", { index: -1 })).toThrow(/index/);
+    expect(() => defaultEndpointFor("ok", { index: 1.5 })).toThrow(/index/);
+  });
+  it("fuzz: 2000 random ids never yield a path escaping ipcDir", () => {
+    if (process.platform === "win32") return;
+    let seed = 1;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff);
+    const alphabet = "ab./\\.-_%\0\n ";
+    for (let i = 0; i < 2000; i++) {
+      const id = Array.from({ length: rnd() % 12 }, () => alphabet[rnd() % alphabet.length]).join("");
+      try {
+        const p = defaultEndpointFor(id, { ipcDir: "/d" });
+        expect(p.split("/").length).toBe(4); // "", d, <id>, sock
+        expect(p).not.toContain("..");
+      } catch (e) {
+        expect(String(e)).toMatch(/invalid/);
+      }
+    }
+  });
+});
+
 describe("defaultEndpointFor", () => {
   it("computes the Unix socket path", () => {
     if (process.platform === "win32") return; // skip on Windows

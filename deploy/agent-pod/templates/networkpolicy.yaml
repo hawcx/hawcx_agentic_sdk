@@ -1,0 +1,21 @@
+# SBX-01: default-deny for the agent pod. NetworkPolicy is pod-scoped (it cannot
+# separate keeper from agent); the per-UID split is the netlock initContainer.
+# Ingress: none. Egress: only what values.networkPolicy.egress lists (keeper's
+# Authorizer/EIB peers); empty list = no egress at all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Values.podName | quote }}
+  labels:
+    app.kubernetes.io/name: haap-agent
+    app.kubernetes.io/instance: {{ .Values.podName | quote }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: haap-agent
+      app.kubernetes.io/instance: {{ .Values.podName | quote }}
+  policyTypes: [Ingress, Egress]
+  {{- with .Values.networkPolicy.egress }}
+  egress:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}

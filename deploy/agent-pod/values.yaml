@@ -27,6 +27,14 @@ runtimeClassName: ""
 keeperImage: "ghcr.io/hawcx/hawcx-manager:0.8.8"      # unchanged manager image; agents are data
 agentImage: "ghcr.io/hawcx/agent-runtime:0.1.0"       # placeholder; customer/LLM-loop image
 
+# Image for the netlock initContainer (needs iptables + ip6tables). Pin by digest.
+netlockImage: "ghcr.io/hawcx/netlock:0.1.0"           # placeholder
+
+# Egress allowed for the pod by the default-deny NetworkPolicy (raw NetworkPolicy
+# egress rules, for keeper's Authorizer/EIB peers). Empty = deny all egress.
+networkPolicy:
+  egress: []
+
 # The exact HST-1 fail-closed preflight contract (PR #82). The controller
 # populates this; the keeper container emits each entry verbatim as an env var.
 # ABSENCE of any required key REFUSES the pod in production. Keys shown here are

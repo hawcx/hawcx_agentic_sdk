@@ -70,6 +70,10 @@ OPEN_EXISTING = 3
 # was returned as a socket and surfaced later as `WriteFile` error 6.
 INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 FILE_FLAG_OVERLAPPED = 0x40000000
+# SDK-01: cap the impersonation level a pipe SERVER can take from our token at
+# SecurityIdentification (it may read our identity, never act as us).
+SECURITY_SQOS_PRESENT = 0x00100000
+SECURITY_IDENTIFICATION = 0x00010000
 ERROR_PIPE_BUSY = 231
 ERROR_BROKEN_PIPE = 109
 ERROR_NO_DATA = 232
@@ -184,7 +188,7 @@ def connect(path: str, *, timeout_secs: float | None = 5.0) -> WindowsPipeSocket
             0,
             None,
             OPEN_EXISTING,
-            FILE_FLAG_OVERLAPPED,
+            FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
             None,
         )
         if handle != INVALID_HANDLE_VALUE:

@@ -113,6 +113,38 @@ def main(path):
         if med != "Memory":
             fail(f"volume {name} must be emptyDir medium=Memory, got {med!r}")
 
+    # SBX-01: keeper and agent share the pod netns, so llmUid must be cut off
+    # from every IP socket (v4 + v6, loopback included) by an initContainer, and
+    # a default-deny NetworkPolicy must bound the pod itself.
+    inits = {c["name"]: c for c in spec.get("initContainers", [])}
+    nl = inits.get("netlock")
+    if nl is None:
+        fail("initContainer 'netlock' missing: agent UID has unrestricted pod-netns egress (SBX-01)")
+    nsc = nl.get("securityContext", {})
+    if nsc.get("capabilities", {}).get("add") != ["NET_ADMIN"] or nsc.get("capabilities", {}).get("drop") != ["ALL"]:
+        fail("netlock must drop ALL and add only NET_ADMIN")
+    if nsc.get("allowPrivilegeEscalation") is not False or nsc.get("readOnlyRootFilesystem") is not True:
+        fail("netlock must set allowPrivilegeEscalation=false and readOnlyRootFilesystem=true")
+    script = " ".join(nl.get("command", []) + nl.get("args", []))
+    for tool in ("iptables", "ip6tables"):
+        rule = [ln for ln in script.split(";") if tool + " " in " " + ln and f"--uid-owner {llm}" in ln and "-j REJECT" in ln]
+        if not rule:
+            fail(f"netlock lacks a `{tool} ... --uid-owner {llm} -j REJECT` rule")
+    if "set -e" not in script:
+        fail("netlock script must fail closed (set -e)")
+
+    nps = [d for d in docs if d.get("kind") == "NetworkPolicy"]
+    if len(nps) != 1:
+        fail(f"expected exactly one NetworkPolicy, got {len(nps)} (SBX-01)")
+    np_spec = nps[0]["spec"]
+    if set(np_spec.get("policyTypes", [])) != {"Ingress", "Egress"}:
+        fail("NetworkPolicy must declare both Ingress and Egress policyTypes (default deny)")
+    if np_spec.get("ingress"):
+        fail("NetworkPolicy must have no ingress rules (agent pod exposes no service)")
+    sel = np_spec.get("podSelector", {}).get("matchLabels", {})
+    if sel.get("app.kubernetes.io/instance") != sts["metadata"]["name"]:
+        fail("NetworkPolicy podSelector must select this agent instance")
+
     print(f"OK: {path} — posture={posture} cred={cred} llm={llm} rtc={rtc!r}")
 
 

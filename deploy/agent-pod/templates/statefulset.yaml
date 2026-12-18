@@ -41,6 +41,29 @@ spec:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # SBX-01: keeper and agent share ONE pod network namespace. Reject every
+        # IP socket (v4+v6, loopback included) owned by llmUid so the agent can
+        # reach nothing but the assembler UDS. set -e: a missing ip6tables fails
+        # the pod rather than leaving v6 open.
+        - name: netlock
+          image: {{ .Values.netlockImage | quote }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - >-
+              set -e;
+              iptables -I OUTPUT 1 -m owner --uid-owner {{ .Values.llmUid }} -j REJECT;
+              ip6tables -I OUTPUT 1 -m owner --uid-owner {{ .Values.llmUid }} -j REJECT
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              add: ["NET_ADMIN"]
+            seccompProfile:
+              type: RuntimeDefault
       containers:
         # ── keeper: sk-holding supervisor → agent-group, runs as credUid ──────
         - name: keeper

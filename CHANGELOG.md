@@ -6,6 +6,22 @@ versions track each language surface independently (Rust crate
 versions in `Cargo.toml`, Node version in `node/package.json`, Python
 version in `python/pyproject.toml`).
 
+## [0.1.20 audit-1218] - unreleased (Python 0.1.20, Node 0.1.7, agent-pod chart 0.3.0)
+
+- **SECURITY (SBX-01): agent-pod chart now isolates the agent UID's network.**
+  keeper and agent share one pod netns, so a `netlock` initContainer
+  (NET_ADMIN only) installs `iptables`/`ip6tables` OUTPUT `--uid-owner <llmUid>
+  -j REJECT` (loopback included) and a default-deny `NetworkPolicy` is
+  rendered (egress only from `networkPolicy.egress`). The initContainer runs as
+  root, so the namespace cannot enforce PSA `restricted`. CI validates the render.
+- **SECURITY (SDK-01, Node):** the peer-uid helper runs `python3 -I` (no CWD
+  `socket.py` hijack); `defaultEndpointFor` rejects any `agentId` outside
+  `^[a-zA-Z0-9._-]{1,64}$` and bad indexes.
+- **SECURITY (SDK-01, Python):** `validate_trust_zone_origin` rejects
+  `localhost`/`*.localhost` and numeric IPv4 forms (`2130706433`, `0177.0.0.1`,
+  `0x7f.1`, `127.1`); `pipe_win.connect` opens with `SECURITY_SQOS_PRESENT |
+  SECURITY_IDENTIFICATION`.
+
 ## [0.1.20] - unreleased (Python surface only)
 
 - **FIX: a supervisor-spawned agent can connect to its Assembler again.** The

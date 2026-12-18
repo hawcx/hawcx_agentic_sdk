@@ -447,6 +447,19 @@ def validate_trust_zone_origin(
             for c in host_lower
         ):
             raise InvalidIdentifierError("invalid trust_zone_origin: invalid DNS hostname")
+        # Names that resolve to loopback, and inet_aton-style numeric IPv4 forms
+        # (`2130706433`, `0177.0.0.1`, `0x7f.1`, `127.1`) that ipaddress rejects but
+        # getaddrinfo accepts: a TLD is never all-digits or 0x-hex.
+        last_label = host_lower.rsplit(".", 1)[-1]
+        if (
+            host_lower == "localhost"
+            or host_lower.endswith(".localhost")
+            or last_label.isdigit()
+            or last_label.startswith("0x")
+        ):
+            raise InvalidIdentifierError(
+                "invalid trust_zone_origin: loopback name or non-canonical numeric IPv4 host"
+            )
         formatted_host = host_lower
 
     if scheme == "http":

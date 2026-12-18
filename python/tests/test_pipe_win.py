@@ -147,3 +147,20 @@ def test_a_failed_open_raises_at_connect_not_at_first_write() -> None:
     # relative file path and fails with ERROR_PATH_NOT_FOUND (3) instead.
     with pytest.raises(IpcError, match=r"CreateFileW failed .* \(error 2\)"):
         pipe_win.connect(rf"\\.\pipe\hawcx-sdk-no-such-pipe-{os.getpid()}", timeout_secs=1.0)
+
+
+def test_connect_caps_server_impersonation_level(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SDK-01: CreateFileW carries SQOS_PRESENT|IDENTIFICATION. Mutation killed: drop either flag."""
+    from hawcx_haap import pipe_win
+
+    seen: list[int] = []
+
+    class _K:
+        def CreateFileW(self, _p, _a, _s, _sec, _disp, flags, _t):  # noqa: N802
+            seen.append(flags)
+            return 0x1234
+
+    monkeypatch.setattr(pipe_win, "_kernel32", _K())
+    monkeypatch.setattr(pipe_win, "WindowsPipeSocket", lambda h: type("S", (), {"settimeout": lambda *_: None})())
+    pipe_win.connect(r"\\.\pipe\x")
+    assert seen[0] & 0x00100000 and seen[0] & 0x00010000 and seen[0] & 0x40000000

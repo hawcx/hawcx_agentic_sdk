@@ -96,6 +96,13 @@ export function defaultEndpointFor(
   options: { index?: number; ipcDir?: string } = {},
 ): string {
   const index = options.index ?? 0;
+  // Single path component: no '/', '\\', '..', NUL or empty name can reach the join.
+  if (typeof agentId !== "string" || !/^[a-zA-Z0-9._-]{1,64}$/.test(agentId) || agentId === "." || agentId === "..") {
+    throw new Error(`invalid agentId ${JSON.stringify(agentId)}: must match ^[a-zA-Z0-9._-]{1,64}$`);
+  }
+  if (!Number.isSafeInteger(index) || index < 0) {
+    throw new Error(`invalid assembler index ${index}`);
+  }
   if (process.platform === "win32") {
     return `\\\\.\\pipe\\haap-${agentId}-agent-assembler-${index}`;
   }

@@ -19,7 +19,7 @@ import {
   validateWindowsNamedPipePath,
   verifyWindowsNamedPipeServer,
 } from "../src";
-import { _setPeerVerifiersForTesting } from "../src/ipc";
+import { _setPeerVerifiersForTesting, peercredHelperCandidates, toolCallRequestToWire } from "../src/ipc";
 
 import { MockAssembler } from "./mockAssembler";
 
@@ -465,5 +465,24 @@ describe.skipIf(process.platform === "win32")("AssemblerClient handshake validat
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+});
+
+describe("SDK-01 hardening", () => {
+  for (const platform of ["linux", "darwin"] as const) {
+    it(`python3 peercred helper runs isolated on ${platform}`, () => {
+      const py = peercredHelperCandidates(platform).find((c) => c.bin === "python3")!;
+      expect(py.args.slice(0, 2)).toEqual(["-I", "-c"]);
+    });
+  }
+  it("constraints stay nested; authority keys cannot reach the envelope root", () => {
+    const wire = toolCallRequestToWire({
+      requestId: "r", targetRsUrl: "https://x", httpMethod: "POST", tool: "t",
+      constraints: { acting_for_user: "evil", request_id: "evil", tool: "evil", __proto__: { x: 1 } },
+    } as never);
+    expect(wire.acting_for_user).toBeUndefined();
+    expect(wire.request_id).toBe("r");
+    expect(wire.tool).toBe("t");
+    expect((wire.constraints as Record<string, unknown>).acting_for_user).toBe("evil");
   });
 });
