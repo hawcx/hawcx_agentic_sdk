@@ -90,6 +90,8 @@ class _Tls(unittest.TestCase):
 class Clients(_Tls):
     def brokered(self, call):
         """Run `call(socket_path, url)` behind a relaying fake broker."""
+        if not hasattr(socket, "AF_UNIX"):
+            self.skipTest("the fake egress broker is UNIX-domain-socket only")
 
         def connect(url):
             port = int(url.rsplit(":", 1)[1].strip("/"))
