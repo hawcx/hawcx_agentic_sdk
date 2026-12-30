@@ -22,8 +22,9 @@ Prerequisites:
 
 Quick start::
 
-    from hawcx_haap import HawcxAgent
+    from hawcx_haap import HawcxAgent, canonical_json
 
+    tool_arguments = {"query": "agents"}
     with HawcxAgent.connect(
         "/var/run/haap/research-u1/agent-assembler-0.sock",
         principal_allowlist=[],  # or ["alice", "bob"] to permit runtime principal switching
@@ -34,7 +35,9 @@ Quick start::
             headers={"Content-Type": "application/json"},
             tool="search",
             action=["read"],
-            body=b'{"query": "agents"}',
+            tool_arguments=tool_arguments,
+            body=canonical_json(tool_arguments),
+            acting_for_user=None,  # required: no end user behind this call
         )
         # response.http_status, response.headers, response.body (bytes)
 
@@ -99,6 +102,7 @@ from hawcx_haap.ipc import (
     ToolCallRequest,
     ToolCallResponse,
 )
+from hawcx_haap.jcs import canonical_json
 from hawcx_haap.mcp_caller import (
     FILL_ME,
     HAWCX_REJECT_CODES,
@@ -126,6 +130,7 @@ __all__ = [
     "EnrollmentRejected",
     "ToolCallRequest",
     "ToolCallResponse",
+    "canonical_json",
     "TokenTransport",
     "HAWCX_HAAP_V7_2_5_CAPABILITY",
     # MCP tool calling (hawcx_haap.mcp_caller)

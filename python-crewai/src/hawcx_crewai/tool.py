@@ -40,7 +40,7 @@ import json
 import unicodedata
 from typing import Any
 
-from hawcx_haap import HawcxAgent, RequestRejected
+from hawcx_haap import HawcxAgent, RequestRejected, canonical_json
 from hawcx_haap.agent import _validate_headers_i2
 from hawcx_haap.errors import HawcxError
 from pydantic import AliasChoices, AliasPath, BaseModel, ConfigDict, Field, PrivateAttr
@@ -542,10 +542,10 @@ class HawcxTool(BaseTool):
 
     @staticmethod
     def _encode_body(kwargs: dict[str, Any]) -> bytes | None:
-        """JSON-encode the args dict, or return None for GET-style calls."""
+        """Canonical JSON of the args (CS §39.7), or None for GET-style calls."""
         if not kwargs:
             return None
-        return json.dumps(kwargs, separators=(",", ":")).encode("utf-8")
+        return canonical_json(kwargs)
 
     @staticmethod
     def _safe_decode(body: bytes) -> str:

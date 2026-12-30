@@ -40,7 +40,9 @@ Windows.
 ## Quickstart
 
 ```python
-from hawcx_haap import HawcxAgent
+from hawcx_haap import HawcxAgent, canonical_json
+
+tool_arguments = {"query": "agents"}
 
 with HawcxAgent.connect(
     "/var/run/haap/research-u1/agent-assembler-0.sock",
@@ -52,7 +54,9 @@ with HawcxAgent.connect(
         headers={"Content-Type": "application/json"},
         tool="search",
         action=["read"],
-        body=b'{"query": "agents"}',
+        tool_arguments=tool_arguments,
+        body=canonical_json(tool_arguments),
+        acting_for_user=None,  # required: no end user behind this call
     )
     print(response.http_status, response.body[:200])
 ```
@@ -96,9 +100,9 @@ Resolve the conventional path, then `connect`.
 | `action` | `Iterable[str] \| None` | Permitted operations (CS §39.7) |
 | `resource` | `str` | Default `"*"` |
 | `constraints` | `dict \| None` | TBAC constraints |
-| `body` | `bytes \| None` | Request body (maps to `plaintext_request_body`) |
+| `body` | `bytes \| None` | Request body (maps to `plaintext_request_body`). On the `ext_authz` route, and wherever per-call PoP is required, it must be `canonical_json(tool_arguments)` or omitted (CS §39.7) |
 | `claimed_intent_hash` | `str \| None` | For §39.4 intent verification |
-| `tool_arguments` | `Any` | Structured arguments |
+| `tool_arguments` | `Any` | Structured arguments (`dict` with string keys). Sent alone, they do not become the request body |
 | `content_type` | `str \| None` | Request content type |
 | `transport` | `TokenTransport \| None` | `HTTP_HEADER` (default) or `MCP_META` |
 | `request_id` | `str \| None` | Defaults to `req-<uuid4-hex16>` |

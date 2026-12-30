@@ -57,12 +57,12 @@ macOS, and Windows. No native build required.
 ## Usage
 
 ```typescript
-import { Buffer } from "node:buffer";
-import { HawcxAgent } from "@hawcx/hawcx-haap";
+import { HawcxAgent, canonicalJson } from "@hawcx/hawcx-haap";
 
 const agent = await HawcxAgent.connect(
   "/var/run/haap/research-u1/agent-assembler-0.sock",
 );
+const toolArguments = { query: "agent authentication" };
 try {
   const response = await agent.invoke({
     targetRsUrl: "https://api.example.com/search",
@@ -70,7 +70,9 @@ try {
     headers: { "Content-Type": "application/json" },
     tool: "search",
     action: ["read"],
-    body: Buffer.from('{"query": "agent authentication"}'),
+    toolArguments,
+    body: canonicalJson(toolArguments),
+    actingForUser: null, // required: no end user behind this call
   });
   console.log(response.httpStatus);     // 200
   console.log(response.headers);        // { "Content-Type": "...", ... }
@@ -79,6 +81,10 @@ try {
   agent.close();
 }
 ```
+
+On the `ext_authz` route, and wherever per-call PoP is required, `body` must be
+`canonicalJson(toolArguments)` or omitted; the Assembler refuses any other body
+(CS §39.7). `toolArguments` sent alone do not become the request body.
 
 Resolve the socket path from an agent id:
 
@@ -131,8 +137,10 @@ await agent.invoke({
   targetRsUrl: "https://mcp-gateway.example.com/rpc",
   httpMethod: "POST",
   tool: "search",
-  body: mcpJsonrpcRequestBody,
+  // No body: the Assembler builds the MCP `params` from these arguments.
+  toolArguments: { query: "agent authentication" },
   transport: TokenTransport.McpMeta,
+  actingForUser: null,
 });
 ```
 

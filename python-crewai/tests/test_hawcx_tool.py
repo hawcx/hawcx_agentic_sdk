@@ -734,6 +734,34 @@ def test_prototype_keys_and_benign_subject_in_kwargs_serialize_safely() -> None:
     assert json.loads(kwargs["body"].decode("utf-8")) == payload
 
 
+@pytest.mark.parametrize(
+    ("arguments", "body"),
+    [
+        ({"to": "bob", "amount": 5}, '{"amount":5,"to":"bob"}'),
+        ({"name": "Zoë 日本 😀"}, '{"name":"Zoë 日本 😀"}'),
+        ({"b": [{"y": 1.0, "x": None}], "a": {}}, '{"a":{},"b":[{"x":null,"y":1}]}'),
+    ],
+    ids=["unsorted keys", "non-ASCII text", "nested values"],
+)
+def test_body_is_the_canonical_form_of_the_tool_arguments(
+    arguments: dict[str, Any], body: str
+) -> None:
+    """CS §39.7: the Assembler refuses any other body on the ext_authz route."""
+    agent = _autospec_agent()
+    tool = HawcxTool(
+        name="x",
+        description="x",
+        hawcx_agent=agent,
+        provider="nim",
+        tool_id="x",
+        endpoint="https://x",
+    )
+    tool._run(**arguments)
+    kwargs = agent.invoke.call_args.kwargs
+    assert kwargs["tool_arguments"] == arguments
+    assert kwargs["body"] == body.encode("utf-8")
+
+
 # ── Real Unix-socket integration tests (HawcxAgent + MockAssembler) ──────────
 
 

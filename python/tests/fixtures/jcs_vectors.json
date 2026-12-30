@@ -1,0 +1,52 @@
+[
+  {
+    "name": "empty object",
+    "input": "{}",
+    "canonical": "{}"
+  },
+  {
+    "name": "unsorted keys",
+    "input": "{\"to\":\"bob\",\"amount\":5,\"Zed\":1}",
+    "canonical": "{\"Zed\":1,\"amount\":5,\"to\":\"bob\"}"
+  },
+  {
+    "name": "non-ASCII text",
+    "input": "{\"name\":\"Zo\u00eb \u65e5\u672c \ud83d\ude00\",\"\u00e9\":1,\"e\":2}",
+    "canonical": "{\"e\":2,\"name\":\"Zo\u00eb \u65e5\u672c \ud83d\ude00\",\"\u00e9\":1}"
+  },
+  {
+    "name": "escaped input is written literally",
+    "input": "{\"name\":\"\\u00e9\\u65e5\\ud83d\\ude00\"}",
+    "canonical": "{\"name\":\"\u00e9\u65e5\ud83d\ude00\"}"
+  },
+  {
+    "name": "nested values",
+    "input": "{\"b\":[{\"y\":1,\"x\":[]},null,true],\"a\":{\"d\":{},\"c\":false}}",
+    "canonical": "{\"a\":{\"c\":false,\"d\":{}},\"b\":[{\"x\":[],\"y\":1},null,true]}"
+  },
+  {
+    "name": "keys sort by UTF-16 code unit",
+    "input": "{\"\\ue000\":1,\"\\ud800\\udc00\":2,\"\\u20ac\":3,\"\\r\":4,\"1\":5,\"\\u0080\":6}",
+    "canonical": "{\"\\r\":4,\"1\":5,\"\u0080\":6,\"\u20ac\":3,\"\ud800\udc00\":2,\"\ue000\":1}"
+  },
+  {
+    "name": "string escapes",
+    "input": "{\"s\":\"\\u0000\\b\\t\\n\\u000b\\f\\r\\u001f\\\"\\\\\\/\\u007f\\u2028</script>\"}",
+    "canonical": "{\"s\":\"\\u0000\\b\\t\\n\\u000b\\f\\r\\u001f\\\"\\\\/\u007f\u2028</script>\"}"
+  },
+  {
+    "name": "prototype keys",
+    "input": "{\"toString\":1,\"__proto__\":{\"b\":1,\"a\":2},\"constructor\":3}",
+    "canonical": "{\"__proto__\":{\"a\":2,\"b\":1},\"constructor\":3,\"toString\":1}"
+  },
+  {
+    "name": "float layout",
+    "input": "[1.0,-0.0,0.1,-1.5,100.0,1e16,1e20,1e21,1.5e300,-1.25e-7,1e-6,1e-7,123456.789,333333333.33333329,5e-324,1.7976931348623157e308]",
+    "canonical": "[1,0,0.1,-1.5,100,10000000000000000,100000000000000000000,1e+21,1.5e+300,-1.25e-7,0.000001,1e-7,123456.789,333333333.3333333,5e-324,1.7976931348623157e+308]"
+  },
+  {
+    "name": "whitespace is dropped",
+    "input": "{ \"query\": \"a  b\" }",
+    "canonical": "{\"query\":\"a  b\"}"
+  }
+]

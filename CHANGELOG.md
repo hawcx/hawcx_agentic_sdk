@@ -6,6 +6,31 @@ versions track each language surface independently (Rust crate
 versions in `Cargo.toml`, Node version in `node/package.json`, Python
 version in `python/pyproject.toml`).
 
+## [0.1.20 canonical-body] - unreleased (Python 0.1.20, Node 0.1.7, hawcx-crewai)
+
+**Wire-behaviour change** for `hawcx_crewai.HawcxTool`.
+
+- **FIX: `HawcxTool` sends the canonical JSON of its arguments as the request
+  body.** On the `ext_authz` route, and wherever per-call PoP is required, the
+  Assembler accepts a non-empty body only if it is exactly the RFC 8785 (JCS)
+  form of `tool_arguments` (CS §39.7). `HawcxTool` sent the arguments in call
+  order with `\u` escapes, so a call with unsorted keys or non-ASCII text was
+  refused. A call with no arguments still sends no body. An argument JSON cannot
+  carry (NaN, infinity, a lone surrogate) now raises `ValueError` before the
+  call. `hawcx-crewai` now needs `hawcx-haap>=0.1.20`.
+- **ADDED: `hawcx_haap.canonical_json(tool_arguments) -> bytes`** and Node
+  **`canonicalJson(toolArguments): Buffer`**, with no new dependency.
+- **FIX: the published examples pass `tool_arguments` and its canonical body.**
+  The Python and Node quickstarts, docstrings and `minimal` examples, and the
+  `chat_demo_agent` probe, passed a `body` alone, which the same check refuses.
+  The Node MCP example passed a JSON-RPC body on `mcp_meta`; it now passes
+  `toolArguments` only. The quickstarts also pass the required
+  `acting_for_user` / `actingForUser`, without which the call is refused locally.
+- **Not changed:** `Caller` on the `http_header` carriage and `A2ACaller` still
+  send the whole JSON-RPC document as the body, which is not the canonical form
+  of `tool_arguments`, so the same check refuses it. MCP calls on the default
+  `mcp_meta` carriage send no body and are not affected.
+
 ## [0.1.20 audit-1218] - unreleased (Python 0.1.20, Node 0.1.7, agent-pod chart 0.3.0)
 
 - **SECURITY (SBX-01): agent-pod chart renders a default-deny `NetworkPolicy`**

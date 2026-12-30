@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 import sys
 
-from hawcx_haap import HawcxAgent
+from hawcx_haap import HawcxAgent, canonical_json
 
 
 def main() -> int:
@@ -24,6 +24,7 @@ def main() -> int:
         print("set HAAP_AGENT_ID to the provisioned agent identity", file=sys.stderr)
         return 2
 
+    tool_arguments = {"query": "agent authentication"}
     # H-3: pass `principal_allowlist=[]` because this example never
     # uses runtime principal switching. A real deployment that fans
     # out tool calls per end-user populates this from operator config.
@@ -34,7 +35,8 @@ def main() -> int:
             headers={"Content-Type": "application/json"},
             tool="search",
             action=["read"],
-            body=b'{"query": "agent authentication"}',
+            tool_arguments=tool_arguments,
+            body=canonical_json(tool_arguments),
             # Required, with no default, and deliberately so: `invoke` refuses
             # to guess whether a call is made on a user's behalf. `None` is the
             # explicit "unprincipled call" answer, which is what this example
