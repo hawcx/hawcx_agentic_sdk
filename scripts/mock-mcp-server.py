@@ -41,6 +41,8 @@ import logging
 import os
 import sys
 
+import ssl
+
 import aiohttp
 from aiohttp import web
 
@@ -82,7 +84,9 @@ async def handle_tool_call(request: web.Request) -> web.Response:
         "encrypted_request_b64": encrypted_b64,
         "request_aad_b64": aad_b64,
     }
-    async with aiohttp.ClientSession() as session:
+    tls = ssl.create_default_context()
+    tls.minimum_version = ssl.TLSVersion.TLSv1_3
+    async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=tls)) as session:
         LOG.info("→ RSV /verify (sidecar step 1)")
         async with session.post(
             f"{cfg.rsv_url}/verify",
