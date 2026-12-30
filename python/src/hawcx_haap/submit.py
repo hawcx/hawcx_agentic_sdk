@@ -37,6 +37,7 @@ import json
 import math
 import os
 import socket
+import ssl
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -96,7 +97,11 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
 
-_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirectHandler())
+_TLS = ssl.create_default_context()
+_TLS.minimum_version = ssl.TLSVersion.TLSv1_3
+_NO_REDIRECT_OPENER = urllib.request.build_opener(
+    _NoRedirectHandler(), urllib.request.HTTPSHandler(context=_TLS)
+)
 
 
 def _normalize_submit_errors(raw_errors: Any) -> list[dict[str, str]]:

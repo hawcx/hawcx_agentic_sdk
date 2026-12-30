@@ -40,6 +40,7 @@ import base64
 import io
 import json
 import os
+import ssl
 import subprocess
 import sys
 import tarfile
@@ -58,6 +59,10 @@ ACCEPT = ", ".join(
 )
 
 
+_TLS = ssl.create_default_context()
+_TLS.minimum_version = ssl.TLSVersion.TLSv1_3
+
+
 def registry_token(registry: str, repo: str) -> str:
     """Exchange a GitHub PAT for a registry pull token."""
     pat = os.environ.get("GHCR_TOKEN") or os.environ.get("GITHUB_TOKEN")
@@ -68,7 +73,7 @@ def registry_token(registry: str, repo: str) -> str:
     basic = base64.b64encode(f"x:{pat}".encode()).decode()
     url = f"https://{registry}/token?scope=repository:{repo}:pull&service={registry}"
     req = urllib.request.Request(url, headers={"Authorization": f"Basic {basic}"})
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.urlopen(req, timeout=60, context=_TLS) as r:
         return json.load(r)["token"]
 
 
@@ -87,7 +92,7 @@ def main(ref: str, arch: str) -> int:
         req = urllib.request.Request(
             f"https://{registry}/v2/{repo}/{kind}/{digest_or_tag}", headers=h
         )
-        with urllib.request.urlopen(req, timeout=120) as r:
+        with urllib.request.urlopen(req, timeout=120, context=_TLS) as r:
             data = r.read()
         return data if raw else json.loads(data)
 

@@ -221,6 +221,7 @@ def tls_context(cafile: str | None = None) -> ssl.SSLContext:
     build your own context; the default ``verify=True`` already uses it when a
     bundle is staged."""
     ctx = ssl.create_default_context(cafile=cafile if cafile is not None else _default_cafile())
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
     return add_os_trust_roots(ctx)
 
 
@@ -826,6 +827,7 @@ class _TlsOverStream:
 def _wrap_tls(sock: Any, ctx: ssl.SSLContext, host: str, timeout: float | None) -> Any:
     """TLS on whatever the broker handed back: a real socket (Unix, unchanged)
     or a placed pipe (Windows)."""
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
     if isinstance(sock, socket.socket):
         return ctx.wrap_socket(sock, server_hostname=host)
     return _TlsOverStream(sock, ctx, host, timeout)
@@ -1204,6 +1206,8 @@ def _build_transports(flavor_name: str) -> tuple[type, type]:
             # httpcore ever renames it — never degrades to a direct dial.
             assert hasattr(self._pool, "_network_backend"), "httpcore ConnectionPool layout changed"
             self._pool._network_backend = _SyncBackend(socket_path)
+            # httpx has no minimum-version knob; this also raises a caller-supplied context.
+            self._pool._ssl_context.minimum_version = ssl.TLSVersion.TLSv1_3
 
     class EgressAsyncHTTPTransport(httpx.AsyncHTTPTransport):  # type: ignore[name-defined]  # base resolved at runtime
         """Async counterpart of :class:`EgressHTTPTransport`."""
@@ -1214,6 +1218,8 @@ def _build_transports(flavor_name: str) -> tuple[type, type]:
                 "httpcore AsyncConnectionPool layout changed"
             )
             self._pool._network_backend = _AsyncBackend(socket_path)
+            # httpx has no minimum-version knob; this also raises a caller-supplied context.
+            self._pool._ssl_context.minimum_version = ssl.TLSVersion.TLSv1_3
 
     _BUILT[flavor_name] = (EgressHTTPTransport, EgressAsyncHTTPTransport)
     return _BUILT[flavor_name]
@@ -1538,8 +1544,18 @@ def _brokered_pool_classes(socket_path: str) -> tuple[type, type]:
         # one (ADR-0048, socks5h semantics).
         return _socks5_connect_sync(socket_path, self.host, self.port, timeout)
 
+    def _connect_tls13(self):  # noqa: ANN001, ANN202
+        # urllib3 ignores ssl_minimum_version when it was handed a context.
+        if self.ssl_context is None:
+            self.ssl_minimum_version = ssl.TLSVersion.TLSv1_3
+        else:
+            self.ssl_context.minimum_version = ssl.TLSVersion.TLSv1_3
+        urllib3.connection.HTTPSConnection.connect(self)
+
     https_conn = type(
-        "BrokeredHTTPSConnection", (urllib3.connection.HTTPSConnection,), {"_new_conn": _new_conn}
+        "BrokeredHTTPSConnection",
+        (urllib3.connection.HTTPSConnection,),
+        {"_new_conn": _new_conn, "connect": _connect_tls13},
     )
     http_conn = type(
         "BrokeredHTTPConnection", (urllib3.connection.HTTPConnection,), {"_new_conn": _new_conn}
