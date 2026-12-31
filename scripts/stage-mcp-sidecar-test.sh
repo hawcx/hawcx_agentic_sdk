@@ -63,7 +63,7 @@ AUDIENCE_HASH_HEX="$(echo "${SECRET_JSON}" | jq -r '.data.HAAP_AUDIENCE_HASH' | 
 BEARER="$(echo "${SECRET_JSON}" | jq -r '.data.HAAP_RSV_AUTH_TOKEN' | base64 -d)"
 [[ ${#AUDIENCE_HASH_HEX} -eq 64 ]] || { fail "audience_hash bad len"; exit 1; }
 [[ ${#BEARER} -ge 32 ]] || { fail "bearer too short"; exit 1; }
-[[ "$(curl -s -o /dev/null -w '%{http_code}' "${STAGE_RSV_URL}/healthz")" == "200" ]] || { fail "healthz != 200"; exit 1; }
+[[ "$(curl --tlsv1.3 -s -o /dev/null -w '%{http_code}' "${STAGE_RSV_URL}/healthz")" == "200" ]] || { fail "healthz != 200"; exit 1; }
 pass "stage RSV reachable + config loaded"
 
 # ── Phase 2: build helpers + mint token ────────────────────────────

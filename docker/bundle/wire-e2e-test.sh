@@ -104,7 +104,7 @@ if ! (cd "${BUNDLE_DIR}" && docker compose ps --status running 2>/dev/null | gre
 fi
 
 for attempt in 1 2 3 4 5; do
-    if curl -sS -o /dev/null -m 2 -w "" "${RSV_URL}/healthz" 2>/dev/null; then
+    if curl --tlsv1.3 -sS -o /dev/null -m 2 -w "" "${RSV_URL}/healthz" 2>/dev/null; then
         ok "RSV /healthz reachable at ${RSV_URL}"
         break
     fi
