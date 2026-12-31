@@ -82,7 +82,7 @@ ARG PROTOC_SHA256=ed8fca87a11c888fed329d6a59c34c7d436165f662a2c875246ddb1ac2b6dd
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         unzip curl ca-certificates && \
-    curl -fsSL -o /tmp/protoc.zip \
+    curl --tlsv1.3 -fsSL -o /tmp/protoc.zip \
         "https://github.com/protocolbuffers/protobuf/releases/download/v${PROTOC_VERSION}/protoc-${PROTOC_VERSION}-linux-x86_64.zip" && \
     echo "${PROTOC_SHA256}  /tmp/protoc.zip" | sha256sum -c - && \
     unzip -o /tmp/protoc.zip -d /usr/local bin/protoc 'include/*' && \

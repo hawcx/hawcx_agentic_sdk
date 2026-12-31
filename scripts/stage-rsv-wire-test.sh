@@ -122,7 +122,7 @@ log "  audience_hash=${AUDIENCE_HASH_HEX}"
 log "  bearer.len=${#BEARER} (redacted)"
 
 log "  stage RSV URL: ${STAGE_RSV_URL}"
-HEALTHZ="$(curl -s -o /dev/null -w '%{http_code}' "${STAGE_RSV_URL}/healthz")"
+HEALTHZ="$(curl --tlsv1.3 -s -o /dev/null -w '%{http_code}' "${STAGE_RSV_URL}/healthz")"
 if [[ "${HEALTHZ}" != "200" ]]; then
     fail "healthz returned ${HEALTHZ}; aborting"; exit 1
 fi
@@ -225,7 +225,7 @@ VERIFY_BODY="$(jq -n \
     '{token_b64:$t, encrypted_request_b64:$e, request_aad_b64:$a}')"
 
 RESP_FILE="$(mktemp)"
-STATUS="$(curl -s -o "${RESP_FILE}" -w '%{http_code}' \
+STATUS="$(curl --tlsv1.3 -s -o "${RESP_FILE}" -w '%{http_code}' \
     -X POST "${STAGE_RSV_URL}/verify" \
     -H "Authorization: Bearer ${BEARER}" \
     -H "Content-Type: application/json" \
@@ -261,7 +261,7 @@ VERIFY_TAMPER="$(jq -n \
     --arg e "${TAMPER_ENC_B64}" \
     --arg a "${AAD_B64}" \
     '{token_b64:$t, encrypted_request_b64:$e, request_aad_b64:$a}')"
-TSTATUS="$(curl -s -o /tmp/.wt_tamper.json -w '%{http_code}' \
+TSTATUS="$(curl --tlsv1.3 -s -o /tmp/.wt_tamper.json -w '%{http_code}' \
     -X POST "${STAGE_RSV_URL}/verify" \
     -H "Authorization: Bearer ${BEARER}" -H "Content-Type: application/json" \
     -d "${VERIFY_TAMPER}")"
@@ -275,7 +275,7 @@ fi
 
 log "phase 5b: bearer flip (expect 401)"
 WRONG_BEARER="$(printf 'deadbeef%.0s' {1..8})"
-BSTATUS="$(curl -s -o /tmp/.wt_bearer.json -w '%{http_code}' \
+BSTATUS="$(curl --tlsv1.3 -s -o /tmp/.wt_bearer.json -w '%{http_code}' \
     -X POST "${STAGE_RSV_URL}/verify" \
     -H "Authorization: Bearer ${WRONG_BEARER}" -H "Content-Type: application/json" \
     -d "${VERIFY_BODY}")"
@@ -290,7 +290,7 @@ fi
 log "phase 5c: substrate absent — DEL row, retry (expect 401)"
 kubectl exec "${HELPER_POD}" -n "${STAGE_NS}" -- \
     redis-cli -h "${REDIS_HOST}" -p "${REDIS_PORT}" DEL "${SESSION_KEY}" >/dev/null
-DSTATUS="$(curl -s -o /tmp/.wt_del.json -w '%{http_code}' \
+DSTATUS="$(curl --tlsv1.3 -s -o /tmp/.wt_del.json -w '%{http_code}' \
     -X POST "${STAGE_RSV_URL}/verify" \
     -H "Authorization: Bearer ${BEARER}" -H "Content-Type: application/json" \
     -d "${VERIFY_BODY}")"
