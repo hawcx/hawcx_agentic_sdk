@@ -513,3 +513,14 @@ def test_the_http_carriage_still_sends_the_tools_call_document(http_carriage) ->
     envelope = json.loads(kwargs["body"])
     assert envelope["method"] == "tools/call"
     assert envelope["params"]["arguments"] == kwargs["tool_arguments"]
+
+
+def test_the_http_carriage_body_is_canonical(http_carriage) -> None:
+    """CS §39.7: a JSON-RPC body is accepted only as its canonical bytes."""
+    kwargs = Caller().invoke_kwargs(
+        MAIL_SEND, "alice@example.invalid", {"to": "Zoë", "cc": {"b": 1.0, "a": None}}
+    )
+    assert kwargs["body"] == (
+        '{"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"arguments":'
+        '{"cc":{"a":null,"b":1},"to":"Zoë"},"name":"%s"}}' % MAIL_SEND.name
+    ).encode()

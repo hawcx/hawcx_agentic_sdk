@@ -18,6 +18,9 @@ def canonical_json(tool_arguments: Any) -> bytes:
         args = {"query": "agents"}
         agent.invoke(..., tool_arguments=args, body=canonical_json(args))
 
+    A JSON-RPC request that carries the arguments must be canonical too;
+    :class:`~hawcx_haap.mcp_caller.Caller` builds it.
+
     Raises ``ValueError`` or ``TypeError`` for a value JSON cannot carry (NaN,
     infinity, a lone surrogate, a non-JSON type).
     """

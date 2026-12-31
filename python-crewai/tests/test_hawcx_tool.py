@@ -511,7 +511,11 @@ def test_make_document_tool_rejects_path_traversal_and_url_injection(bad_doc_id:
 # ── Body, error mapping, for_user & factories ────────────────────────────────
 
 
-def test_run_empty_kwargs_no_body() -> None:
+@pytest.mark.parametrize(
+    ("method", "body"), [("POST", b"{}"), ("PUT", b"{}"), ("GET", None), ("delete", None)]
+)
+def test_run_without_arguments(method: str, body: bytes | None) -> None:
+    """CS §39.7: only a GET or a DELETE may be sent with no body."""
     agent = _autospec_agent()
     tool = HawcxTool(
         name="x",
@@ -520,13 +524,15 @@ def test_run_empty_kwargs_no_body() -> None:
         provider="nim",
         tool_id="x",
         endpoint="https://x",
+        method=method,
     )
 
     tool._run()
 
     kwargs = agent.invoke.call_args.kwargs
-    assert kwargs["body"] is None
-    assert "Content-Type" not in kwargs["headers"]
+    assert kwargs["body"] == body
+    assert kwargs["tool_arguments"] == {}
+    assert ("Content-Type" in kwargs["headers"]) == (body is not None)
 
 
 def test_run_request_rejected_returns_string() -> None:

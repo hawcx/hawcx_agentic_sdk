@@ -730,3 +730,17 @@ def test_sdk01_ssrf_legit_hosts_still_accepted() -> None:
     assert validate_trust_zone_origin("https://tz.acme.example") == "https://tz.acme.example"
     assert validate_trust_zone_origin("https://tz1.example:8443") == "https://tz1.example:8443"
     assert validate_trust_zone_origin("https://10.0.0.5") == "https://10.0.0.5"
+
+
+def test_the_body_is_the_canonical_json_rpc_request() -> None:
+    """CS §39.7: a JSON-RPC body is accepted only as its canonical bytes."""
+    kwargs = A2ACaller(TZ_ORIGIN).invoke_kwargs(
+        callee_class="bdr-sales-callee",
+        method="SendMessage",
+        principal="riya@hawcx.com",
+        params={"message": {"text": "Zoë", "messageId": "m-1"}},
+    )
+    assert kwargs["body"] == (
+        '{"id":1,"jsonrpc":"2.0","method":"SendMessage","params":'
+        '{"message":{"messageId":"m-1","text":"Zoë"}}}'
+    ).encode()

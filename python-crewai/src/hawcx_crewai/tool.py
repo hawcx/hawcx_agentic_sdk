@@ -507,7 +507,7 @@ class HawcxTool(BaseTool):
         _reject_untrusted_authority_kwargs(kwargs)
 
         principal = self.default_user_principal_id
-        body = self._encode_body(kwargs)
+        body = self._encode_body(kwargs, self.method)
         headers = dict(self.headers)
         if body is not None and "Content-Type" not in headers:
             headers["Content-Type"] = "application/json"
@@ -521,7 +521,7 @@ class HawcxTool(BaseTool):
             "resource": self.resource,
             "provider": self.provider,
             "body": body,
-            "tool_arguments": dict(kwargs) if kwargs else None,
+            "tool_arguments": dict(kwargs),
         }
 
         try:
@@ -541,9 +541,9 @@ class HawcxTool(BaseTool):
     # ── Helpers ───────────────────────────────────────────────────────
 
     @staticmethod
-    def _encode_body(kwargs: dict[str, Any]) -> bytes | None:
-        """Canonical JSON of the args (CS §39.7), or None for GET-style calls."""
-        if not kwargs:
+    def _encode_body(kwargs: dict[str, Any], method: str) -> bytes | None:
+        """Canonical JSON of the args. Only a GET or DELETE may have no body (CS §39.7)."""
+        if not kwargs and method.upper() in ("GET", "DELETE"):
             return None
         return canonical_json(kwargs)
 

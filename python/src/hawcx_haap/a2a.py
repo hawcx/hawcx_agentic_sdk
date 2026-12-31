@@ -43,6 +43,7 @@ from hawcx_haap.errors import (
     RequestRejected,
 )
 from hawcx_haap.ipc import TokenTransport
+from hawcx_haap.jcs import canonical_json
 from hawcx_haap.mcp_caller import HAWCX_REJECT_CODES, Decision
 
 HAAP_A2A_CALL_RECORD_EXTENSION_URI: str = "https://spec.hawcx.com/haap/a2a/call-record/v1"
@@ -766,7 +767,7 @@ class A2ACaller:
             allow_http_loopback=self.allow_http_loopback,
         )
         env_doc = self.envelope(method=clean_method, params=params, request_id=request_id)
-        body_bytes = json.dumps(env_doc, separators=(",", ":")).encode("utf-8")
+        body_bytes = canonical_json(env_doc)
         if len(body_bytes) > A2A_MAX_REQUEST_BODY_BYTES:
             raise A2AError(
                 "0x004F",

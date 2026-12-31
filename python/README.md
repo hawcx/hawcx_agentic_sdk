@@ -100,7 +100,7 @@ Resolve the conventional path, then `connect`.
 | `action` | `Iterable[str] \| None` | Permitted operations (CS §39.7) |
 | `resource` | `str` | Default `"*"` |
 | `constraints` | `dict \| None` | TBAC constraints |
-| `body` | `bytes \| None` | Request body (maps to `plaintext_request_body`). On the `ext_authz` route, and wherever per-call PoP is required, it must be `canonical_json(tool_arguments)` or omitted (CS §39.7) |
+| `body` | `bytes \| None` | Request body (maps to `plaintext_request_body`). On the `ext_authz` route, and wherever per-call PoP is required, it must be `canonical_json(tool_arguments)`, or omitted on a `GET` or `DELETE` (CS §39.7). For an MCP server use `Caller`, which builds the JSON-RPC body |
 | `claimed_intent_hash` | `str \| None` | For §39.4 intent verification |
 | `tool_arguments` | `Any` | Structured arguments (`dict` with string keys). Sent alone, they do not become the request body |
 | `content_type` | `str \| None` | Request content type |

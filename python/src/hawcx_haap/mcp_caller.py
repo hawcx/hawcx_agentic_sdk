@@ -75,6 +75,7 @@ from typing import Any
 from hawcx_haap.agent import HawcxAgent
 from hawcx_haap.errors import RequestRejected
 from hawcx_haap.ipc import TokenTransport
+from hawcx_haap.jcs import canonical_json
 
 
 def _default_transport() -> TokenTransport:
@@ -303,10 +304,11 @@ class Caller:
         # an encrypted body there (§45.7.5.1 has no `enc` member). Sending the
         # whole document anyway made every write unsendable: with side-effect
         # PoP enforced (HAAP_ASSEMBLER_SIDE_EFFECT_POP=enforce) the Assembler
-        # requires the body, when present, to be exactly the JCS of
-        # `tool_arguments` (CS §39.7), which a JSON-RPC envelope never is.
+        # requires a body on that carriage to be exactly the JCS of
+        # `tool_arguments`, which a JSON-RPC envelope never is. The HTTP carriage
+        # accepts the envelope, but only as its canonical bytes (CS §39.7).
         if transport is TokenTransport.HTTP_HEADER:
-            kwargs["body"] = json.dumps(envelope).encode("utf-8")
+            kwargs["body"] = canonical_json(envelope)
         return kwargs
 
     def call(

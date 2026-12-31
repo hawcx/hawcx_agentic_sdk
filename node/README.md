@@ -83,8 +83,9 @@ try {
 ```
 
 On the `ext_authz` route, and wherever per-call PoP is required, `body` must be
-`canonicalJson(toolArguments)` or omitted; the Assembler refuses any other body
-(CS §39.7). `toolArguments` sent alone do not become the request body.
+`canonicalJson(toolArguments)`, or omitted on a `GET` or `DELETE` (CS §39.7). For
+an MCP server the body may instead be `canonicalJson` of the whole `tools/call`
+request that carries them. The Assembler refuses any other body. `toolArguments` sent alone do not become the request body.
 
 Resolve the socket path from an agent id:
 
