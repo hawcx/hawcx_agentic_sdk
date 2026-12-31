@@ -25,12 +25,13 @@
  *
  * Quick start:
  *
- *     import { HawcxAgent } from "@hawcx/hawcx-haap";
+ *     import { HawcxAgent, canonicalJson } from "@hawcx/hawcx-haap";
  *
  *     const agent = await HawcxAgent.connect(
  *       "/var/run/haap/research-u1/agent-assembler-0.sock",
  *       { principalAllowlist: [] }, // or ["alice", "bob"] for runtime principal switching
  *     );
+ *     const toolArguments = { query: "agents" };
  *     try {
  *       const response = await agent.invoke({
  *         targetRsUrl: "https://api.example.com/search",
@@ -38,7 +39,9 @@
  *         headers: { "Content-Type": "application/json" },
  *         tool: "search",
  *         action: ["read"],
- *         body: Buffer.from('{"query": "agents"}'),
+ *         toolArguments,
+ *         body: canonicalJson(toolArguments),
+ *         actingForUser: null, // required: no end user behind this call
  *       });
  *     } finally {
  *       agent.close();
@@ -64,6 +67,7 @@ export {
   MSG_REGISTER_REQ,
   MSG_REGISTER_RESP,
 } from "./authIpc";
+export { canonicalJson } from "./jcs";
 export {
   AssemblerClient,
   TokenTransport,

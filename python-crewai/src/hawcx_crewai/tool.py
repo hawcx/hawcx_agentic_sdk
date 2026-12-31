@@ -40,7 +40,7 @@ import json
 import unicodedata
 from typing import Any
 
-from hawcx_haap import HawcxAgent, RequestRejected
+from hawcx_haap import HawcxAgent, RequestRejected, canonical_json
 from hawcx_haap.agent import _validate_headers_i2
 from hawcx_haap.errors import HawcxError
 from pydantic import AliasChoices, AliasPath, BaseModel, ConfigDict, Field, PrivateAttr
@@ -507,7 +507,7 @@ class HawcxTool(BaseTool):
         _reject_untrusted_authority_kwargs(kwargs)
 
         principal = self.default_user_principal_id
-        body = self._encode_body(kwargs)
+        body = self._encode_body(kwargs, self.method)
         headers = dict(self.headers)
         if body is not None and "Content-Type" not in headers:
             headers["Content-Type"] = "application/json"
@@ -521,7 +521,7 @@ class HawcxTool(BaseTool):
             "resource": self.resource,
             "provider": self.provider,
             "body": body,
-            "tool_arguments": dict(kwargs) if kwargs else None,
+            "tool_arguments": dict(kwargs),
         }
 
         try:
@@ -541,11 +541,11 @@ class HawcxTool(BaseTool):
     # ── Helpers ───────────────────────────────────────────────────────
 
     @staticmethod
-    def _encode_body(kwargs: dict[str, Any]) -> bytes | None:
-        """JSON-encode the args dict, or return None for GET-style calls."""
-        if not kwargs:
+    def _encode_body(kwargs: dict[str, Any], method: str) -> bytes | None:
+        """Canonical JSON of the args. Only a GET or DELETE may have no body (CS §39.7)."""
+        if not kwargs and method.upper() in ("GET", "DELETE"):
             return None
-        return json.dumps(kwargs, separators=(",", ":")).encode("utf-8")
+        return canonical_json(kwargs)
 
     @staticmethod
     def _safe_decode(body: bytes) -> str:

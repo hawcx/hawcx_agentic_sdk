@@ -511,7 +511,11 @@ def test_make_document_tool_rejects_path_traversal_and_url_injection(bad_doc_id:
 # ── Body, error mapping, for_user & factories ────────────────────────────────
 
 
-def test_run_empty_kwargs_no_body() -> None:
+@pytest.mark.parametrize(
+    ("method", "body"), [("POST", b"{}"), ("PUT", b"{}"), ("GET", None), ("delete", None)]
+)
+def test_run_without_arguments(method: str, body: bytes | None) -> None:
+    """CS §39.7: only a GET or a DELETE may be sent with no body."""
     agent = _autospec_agent()
     tool = HawcxTool(
         name="x",
@@ -520,13 +524,15 @@ def test_run_empty_kwargs_no_body() -> None:
         provider="nim",
         tool_id="x",
         endpoint="https://x",
+        method=method,
     )
 
     tool._run()
 
     kwargs = agent.invoke.call_args.kwargs
-    assert kwargs["body"] is None
-    assert "Content-Type" not in kwargs["headers"]
+    assert kwargs["body"] == body
+    assert kwargs["tool_arguments"] == {}
+    assert ("Content-Type" in kwargs["headers"]) == (body is not None)
 
 
 def test_run_request_rejected_returns_string() -> None:
@@ -732,6 +738,34 @@ def test_prototype_keys_and_benign_subject_in_kwargs_serialize_safely() -> None:
     kwargs = agent.invoke.call_args.kwargs
     assert kwargs["tool_arguments"] == payload
     assert json.loads(kwargs["body"].decode("utf-8")) == payload
+
+
+@pytest.mark.parametrize(
+    ("arguments", "body"),
+    [
+        ({"to": "bob", "amount": 5}, '{"amount":5,"to":"bob"}'),
+        ({"name": "Zoë 日本 😀"}, '{"name":"Zoë 日本 😀"}'),
+        ({"b": [{"y": 1.0, "x": None}], "a": {}}, '{"a":{},"b":[{"x":null,"y":1}]}'),
+    ],
+    ids=["unsorted keys", "non-ASCII text", "nested values"],
+)
+def test_body_is_the_canonical_form_of_the_tool_arguments(
+    arguments: dict[str, Any], body: str
+) -> None:
+    """CS §39.7: the Assembler refuses any other body on the ext_authz route."""
+    agent = _autospec_agent()
+    tool = HawcxTool(
+        name="x",
+        description="x",
+        hawcx_agent=agent,
+        provider="nim",
+        tool_id="x",
+        endpoint="https://x",
+    )
+    tool._run(**arguments)
+    kwargs = agent.invoke.call_args.kwargs
+    assert kwargs["tool_arguments"] == arguments
+    assert kwargs["body"] == body.encode("utf-8")
 
 
 # ── Real Unix-socket integration tests (HawcxAgent + MockAssembler) ──────────

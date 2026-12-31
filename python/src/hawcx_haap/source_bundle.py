@@ -39,6 +39,7 @@ SDK_FILES = (
     "egress.py",
     "errors.py",
     "ipc.py",
+    "jcs.py",
     "mcp_caller.py",
     "pipe_win.py",
 )

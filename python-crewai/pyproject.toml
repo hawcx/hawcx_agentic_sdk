@@ -28,7 +28,7 @@ classifiers = [
     "Framework :: Pydantic",
 ]
 dependencies = [
-    "hawcx-haap>=0.1.0a10",
+    "hawcx-haap>=0.1.20",
     "crewai>=0.51",
     "pydantic>=2.0",
 ]

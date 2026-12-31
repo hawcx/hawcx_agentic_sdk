@@ -196,6 +196,18 @@ def test_invoke_is_called_with_the_template_identity(tmp_path):
         assert seen["target_rs_url"] == "https://graph/x"
         assert seen["tool_arguments"] == {"groupId": "g", "userId": "u"}
         assert "headers" not in seen or not seen.get("headers")
+
+        # CS §39.7: the body is the canonical arguments; only a GET or a DELETE
+        # may have none.
+        tool(userId="Zoë", groupId="g")
+        assert seen["body"] == '{"groupId":"g","userId":"Zoë"}'.encode()
+        assert seen["content_type"] == "application/json"
+        tool()
+        assert (seen["body"], seen["tool_arguments"]) == (b"{}", {})
+        for method in ("get", "DELETE"):
+            gen.TOOLS["o365.mail.read"](FakeAgent(), "https://graph/x", method=method)(top=1)
+            assert (seen["body"], seen["content_type"]) == (None, None)
+            assert seen["tool_arguments"] == {"top": 1}
     finally:
         sys.path.remove(str(tmp_path))
         sys.modules.pop("gen2", None)

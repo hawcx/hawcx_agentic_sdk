@@ -11,10 +11,9 @@
  *   agent's socket to attach to.
  */
 
-import { Buffer } from "node:buffer";
 import * as process from "node:process";
 
-import { HawcxAgent, RequestRejected } from "@hawcx/hawcx-haap";
+import { HawcxAgent, RequestRejected, canonicalJson } from "@hawcx/hawcx-haap";
 
 async function main(): Promise<number> {
   const agentId = process.env.HAAP_AGENT_ID;
@@ -29,6 +28,7 @@ async function main(): Promise<number> {
   const agent = await HawcxAgent.connectByAgentId(agentId, {
     principalAllowlist: [],
   });
+  const toolArguments = { query: "agent authentication" };
   try {
     const response = await agent.invoke({
       targetRsUrl: "https://api.example.com/search",
@@ -36,7 +36,9 @@ async function main(): Promise<number> {
       headers: { "Content-Type": "application/json" },
       tool: "search",
       action: ["read"],
-      body: Buffer.from('{"query": "agent authentication"}'),
+      toolArguments,
+      body: canonicalJson(toolArguments),
+      actingForUser: null, // required: no end user behind this call
     });
     console.log(`http_status=${response.httpStatus}`);
     console.log(`body[:200]=${response.body.subarray(0, 200).toString()}`);

@@ -80,7 +80,7 @@ import socket
 import sys
 import traceback
 
-from hawcx_haap import HawcxAgent
+from hawcx_haap import HawcxAgent, canonical_json
 from hawcx_haap.errors import HawcxError, RequestRejected
 from hawcx_haap.ipc import read_frame, write_frame
 
@@ -194,6 +194,7 @@ def run_gated_tool_calls(sock: socket.socket, agent: HawcxAgent, prompt: str) ->
         return
 
     # ── Call 2: the probe. This is the demo. ───────────────────────────
+    tool_arguments = {"demo": "ceiling probe"}
     send_delta(sock, f"[2/2] {DEMO_TOOL} action={PROBE_ACTION} -> ")
     try:
         agent.invoke(
@@ -202,7 +203,8 @@ def run_gated_tool_calls(sock: socket.socket, agent: HawcxAgent, prompt: str) ->
             headers={"Content-Type": "application/json"},
             tool=DEMO_TOOL,
             action=[PROBE_ACTION],
-            body=b'{"demo": "ceiling probe"}',
+            tool_arguments=tool_arguments,
+            body=canonical_json(tool_arguments),
             acting_for_user=None,
         )
     except RequestRejected as rej:
